@@ -19,9 +19,9 @@ npm run check      # 类型检查 (tsc --noEmit)
 ## 前置依赖
 
 - **Node.js >= 20**
-- **pi-mono** 须在 `../pi-mono` 已构建（本项目通过 `file:` 协议引用其 `agent` 和 `ai` 包）
-- **invoice-processor** 须在 `../invoice-processor` 有可用 `.venv`（PyBridge 跨进程调用其 Python OCR 和 PDF 拼接脚本）
-- **.env** 需配置 `DEEPSEEK_API_KEY`（Agent LLM）和 `ZHIPU_API_KEY`（AI Vision 截图识别）
+- **@mariozechner/pi-agent-core** 和 **@mariozechner/pi-ai** 从 npm 安装（`^0.73.1`）
+- **Python >= 3.10** — 首次使用需在 `engines/invoice-processor/` 执行 `uv sync` 创建 `.venv`
+- **.env** 需配置 `DEEPSEEK_API_KEY`（Agent LLM）和 `ZHIPU_API_KEY`（AI Vision 截图识别）。可选配置 `PYTHON_PATH`/`INVOICE_PROCESSOR_SRC` 覆盖默认路径，`USER_NAME` 设置报销人姓名
 
 ## 架构
 
@@ -43,7 +43,7 @@ src/tools/            → 6 个注入 Agent 的工具（均为 class + AgentTool
 
 ### 跨进程架构
 
-TS Agent 通过 `child_process.exec` 调用 Python 虚拟环境中的脚本（路径硬编码为 `D:\03resource\_Projects\invoice-processor\`）。.env 也会自动合并 invoice-processor 的 `.env`。
+TS Agent 通过 `child_process.exec` 调用 Python 虚拟环境中的脚本。路径通过 `PYTHON_PATH` 和 `INVOICE_PROCESSOR_SRC` 环境变量配置，默认回退到 `engines/invoice-processor/`。.env 也会自动合并 invoice-processor 的 `.env`。
 
 ### LLM 配置
 

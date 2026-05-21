@@ -1,0 +1,104 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * design-systems/reimbursement-agent/tokens.css
+ *
+ * Structured token bindings for "Reimbursement Agent"
+ * Agent 生成 artifact 时应将此 :root 块完整粘贴到 <style> 首位
+ * ─────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* ─── Surface ─────────────────────────────────────────────────── */
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-warm: #fefce8;
+  --surface-elevated: #f1f5f9;
+
+  /* ─── Foreground ramp ─────────────────────────────────────────── */
+  --fg: #0f172a;
+  --fg-2: #475569;
+  --muted: #94a3b8;
+  --meta: #64748b;
+
+  /* ─── Border ──────────────────────────────────────────────────── */
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-subtle: #f1f5f9;
+
+  /* ─── Accent ──────────────────────────────────────────────────── */
+  --accent: #2563eb;
+  --accent-on: #ffffff;
+  --accent-hover: #1d4ed8;
+  --accent-active: #1e40af;
+  --accent-light: #dbeafe;
+
+  /* ─── Semantic ────────────────────────────────────────────────── */
+  --success: #059669;
+  --success-light: #d1fae5;
+  --warn: #d97706;
+  --warn-light: #fef3c7;
+  --danger: #dc2626;
+  --danger-light: #fee2e2;
+  --info: #0891b2;
+  --info-light: #cffafe;
+
+  /* ─── Typography ──────────────────────────────────────────────── */
+  --font-display: "Inter", -apple-system, system-ui, Segoe UI, Roboto, "Helvetica Neue", sans-serif;
+  --font-body: "Inter", -apple-system, system-ui, Segoe UI, Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+
+  --leading-body: 1.5;
+  --leading-tight: 1.3;
+  --leading-display: 1.2;
+  --tracking-display: -0.02em;
+
+  /* ─── Spacing ─────────────────────────────────────────────────── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --section-y-desktop: 40px;
+  --section-y-tablet: 32px;
+  --section-y-phone: 24px;
+
+  /* ─── Radius ──────────────────────────────────────────────────── */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+
+  /* ─── Elevation ───────────────────────────────────────────────── */
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-subtle: 0 1px 3px color-mix(in oklab, var(--fg), transparent 95%);
+  --elev-raised: 0 4px 12px color-mix(in oklab, var(--fg), transparent 92%);
+
+  /* ─── Focus ring ──────────────────────────────────────────────── */
+  --focus-ring: 0 0 0 3px color-mix(in oklab, var(--accent), transparent 70%);
+
+  /* ─── Motion ──────────────────────────────────────────────────── */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ─── Layout ──────────────────────────────────────────────────── */
+  --container-max: 1200px;
+  --container-gutter-desktop: 24px;
+  --container-gutter-tablet: 16px;
+  --container-gutter-phone: 12px;
+
+  /* ─── Card status border ──────────────────────────────────────── */
+  --status-border-width: 4px;
+}

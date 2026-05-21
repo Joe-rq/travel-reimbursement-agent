@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "reimbursement-agent",
+  "name": "Reimbursement Agent",
+  "category": "Productivity & SaaS",
+  "description": "企业差旅报销填报辅助系统",
+  "source": { "type": "bundled", "origin": "hand-authored" },
+  "files": { "design": "DESIGN.md", "tokens": "tokens.css", "components": "components.html" }
+}

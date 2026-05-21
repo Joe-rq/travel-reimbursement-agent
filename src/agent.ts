@@ -7,14 +7,21 @@ import { ComplianceAuditor } from './tools/complianceAuditor.js';
 import { AiVisionScanner } from './tools/aiVisionScanner.js';
 import { DocGenerator } from './tools/docGenerator.js';
 import { TripRecord, ReimbursementSummary } from './models/travel.js';
+import { fileURLToPath } from 'url';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, '..');
+
 // Automatically load and merge current and sibling invoice-processor env files
 function loadMergedEnv() {
   dotenv.config(); // Current env
-  const siblingEnvPath = 'D:\\03resource\\_Projects\\invoice-processor\\.env';
+  const processorSrc = process.env.INVOICE_PROCESSOR_SRC
+    || path.resolve(projectRoot, 'engines/invoice-processor/src');
+  const siblingEnvPath = path.resolve(processorSrc, '..', '.env');
   if (fs.existsSync(siblingEnvPath)) {
     try {
       const siblingContent = fs.readFileSync(siblingEnvPath, 'utf8');
@@ -348,7 +355,6 @@ const deepseekModel: Model<"openai-completions"> = {
     requiresToolResultName: false,
     requiresAssistantAfterToolResult: false,
     requiresThinkingAsText: false,
-    requiresMistralToolIds: false,
     thinkingFormat: 'openai',
     supportsStrictMode: true
   }

@@ -104,11 +104,11 @@ sequenceDiagram
 ### 3.1 混合双打工程方案 (Hybrid Tech Stack)
 
 1. **智能体外壳与多轮对话 (TypeScript)**:
-   * **项目目录**: `D:\03resource\_Projects\reimbursement-agent` (新建独立项目)
+   * **项目目录**: `reimbursement-agent` (独立项目)
    * **核心框架**: `@mariozechner/pi-agent-core` (用于多轮对话、上下文维护、调用 TS 写的 Tools)。
 
 2. **重度执行工具集 (Python)**:
-   * **运行环境**: 复用 `D:\03resource\_Projects\invoice-processor` 内已有的 `venv`。
+   * **运行环境**: 复用 `../invoice-processor` 内已有的 `venv`。
    * **多模态截图分析**: 使用 AI 视觉模型解析微信截图。
    * **PDF 拼接与装订留白**: 使用 `reportlab` 和 `fitz`。
 
@@ -117,7 +117,7 @@ sequenceDiagram
 ## 4. 交付物标准 (Deliverables)
 
 智能体处理完毕后，在输出目录生成：
-1. `D:\Works\发票\2026泰康\884803-...\填报指南对照表.md` (包含上述 UI 一对一映射卡片)
-2. `D:\Works\发票\2026泰康\884803...\打印_拼接发票.pdf` (预留 3cm 装订线，专票已自动复制多一份)
-3. `D:\Works\发票\2026泰康\884803...\[自动生成并需要手签的放弃声明].pdf`
-4. `D:\Works\发票\2026泰康\884803...\[AI自动归类并重命名好的主管同意截图].jpg`
+1. `{输出目录}/填报指南对照表.md` (包含上述 UI 一对一映射卡片)
+2. `{输出目录}/打印_拼接发票.pdf` (预留 3cm 装订线，专票已自动复制多一份)
+3. `{输出目录}/[自动生成并需要手签的放弃声明].pdf`
+4. `{输出目录}/[AI自动归类并重命名好的主管同意截图].jpg`

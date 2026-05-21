@@ -10,8 +10,8 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@mariozechner/pi-agent-core": "file:../pi-mono/packages/agent",
-    "@mariozechner/pi-ai": "file:../pi-mono/packages/ai",
+    "@mariozechner/pi-agent-core": "^0.73.1",
+    "@mariozechner/pi-ai": "^0.73.1",
     "@sinclair/typebox": "^0.32.35",
     "dotenv": "^16.4.5"
   },

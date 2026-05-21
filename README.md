@@ -55,24 +55,22 @@ reimbursement-agent/
 ## 🚀 快速启动
 
 ### 1. 安装 TS 开发依赖与本地链接
-首先确保你本地已经构建了 `pi-mono` 项目：
+首先确保你本地已经构建了 `pi-mono` 项目（须在 `../pi-mono`）：
 ```bash
-# 在 D:\03resource\_Projects\pi-mono 目录下：
+# 在 pi-mono 目录下：
 npm install
 npm run build
 ```
 
 然后，在当前项目下进行依赖安装：
 ```bash
-# 在 D:\03resource\_Projects\reimbursement-agent 目录下：
 npm install
 ```
 
 ### 2. 配置环境变量
-复制并在项目根目录下创建 `.env` 文件，配置 API 密钥（供 AI 截图分类和口头解析使用）：
-```ini
-AI_PROVIDER=zhipu
-ZHIPU_API_KEY=your_zhipu_api_key_here
+复制 `.env.example` 为 `.env`，填入实际配置：
+```bash
+cp .env.example .env
 ```
 
 ### 3. 一键运行开发模式

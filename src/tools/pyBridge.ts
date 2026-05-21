@@ -1,9 +1,14 @@
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
 
 const execAsync = promisify(exec);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, '../..');
 
 export interface OcrResult {
   _page_num: number;
@@ -22,13 +27,14 @@ export class PyBridge {
   private processorSrc: string;
 
   constructor() {
-    // Default paths based on the siblings monorepo layout
-    this.pythonExe = `D:\\03resource\\_Projects\\invoice-processor\\.venv\\Scripts\\python.exe`;
-    this.processorSrc = `D:\\03resource\\_Projects\\invoice-processor\\src`;
-    
-    // Fallback detection
+    // Read from env vars, fallback to sibling project relative path
+    this.processorSrc = process.env.INVOICE_PROCESSOR_SRC
+      || path.resolve(projectRoot, 'engines/invoice-processor/src');
+    this.pythonExe = process.env.PYTHON_PATH
+      || path.resolve(projectRoot, 'engines/invoice-processor/.venv/Scripts/python.exe');
+
     if (!fs.existsSync(this.pythonExe)) {
-      this.pythonExe = 'python'; // fallback to path
+      this.pythonExe = 'python';
     }
   }
 
@@ -36,10 +42,6 @@ export class PyBridge {
    * Run the Python classifier/extractor for a given PDF invoice or itinerary
    */
   async extractInvoiceData(pdfPath: string): Promise<OcrResult[]> {
-    const scriptPath = path.resolve('D:\\03resource\\_Projects\\invoice-processor\\src\\ai_extractor.py');
-    
-    // Command line construction to run extractor
-    // We execute the python script with the path to the pdf file
     const command = `"${this.pythonExe}" -c "
 import sys
 sys.path.insert(0, r'${this.processorSrc}')
@@ -75,8 +77,6 @@ except Exception as e:
    * Run the Python PDF Layout engine to compile A4 print-ready PDFs
    */
   async generateMergedPdf(inputDirs: string[], outputPath: string): Promise<string> {
-    const layoutScript = `D:\\03resource\\_Projects\\invoice-processor\\src\\export\\pdf_layout.py`;
-    
     const inputDirsStr = inputDirs.map(d => `r'${d}'`).join(', ');
     const command = `"${this.pythonExe}" -c "
 import sys

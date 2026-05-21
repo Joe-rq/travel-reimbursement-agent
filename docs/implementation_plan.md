@@ -1,15 +1,15 @@
 # 差旅发票智能管家 (Reimbursement Agent) 实施方案
 
-> **目标**: 在 `D:\03resource\_Projects\reimbursement-agent` 创建一个独立的 TypeScript 项目。使用 `pi-mono` 中的 `@mariozechner/pi-agent-core` 作为 Agent 脑，跨进程驱动已有的 Python `invoice-processor` 进行发票提取、OCR 和 A4 拼接，最终为用户生成闭源报销系统的**“一键填报指南卡片”**和可以直接导入的网约车 Excel 汇总表。
+> **目标**: 在 `reimbursement-agent` 创建一个独立的 TypeScript 项目。使用 `pi-mono` 中的 `@mariozechner/pi-agent-core` 作为 Agent 脑，跨进程驱动已有的 Python `invoice-processor` 进行发票提取、OCR 和 A4 拼接，最终为用户生成闭源报销系统的**”一键填报指南卡片”**和可以直接导入的网约车 Excel 汇总表。
 
 ---
 
 ## 1. 拟新建的组件与文件结构
 
-我们将在 `D:\03resource\_Projects\reimbursement-agent` 初始化全新的工程结构：
+我们将在 `reimbursement-agent` 初始化全新的工程结构：
 
 ```
-D:\03resource\_Projects\reimbursement-agent/
+reimbursement-agent/
 ├── package.json                # 定义依赖 (@mariozechner/pi-agent-core, tsx, typebox 等)
 ├── tsconfig.json               # TS 编译配置
 ├── README.md                   # 开发者文档
@@ -36,8 +36,10 @@ D:\03resource\_Projects\reimbursement-agent/
 * **接口设计**:
   ```typescript
   export async function runOcrExtractor(pdfPath: string): Promise<any> {
-    const pythonExe = `D:\\03resource\\_Projects\\invoice-processor\\.venv\\Scripts\\python.exe`;
-    const script = `D:\\03resource\\_Projects\\invoice-processor\\src\\ai_extractor.py`;
+    const pythonExe = process.env.PYTHON_PATH || path.resolve(projectRoot, '../invoice-processor/.venv/Scripts/python.exe');
+    const script = process.env.INVOICE_PROCESSOR_SRC
+      ? `${process.env.INVOICE_PROCESSOR_SRC}/ai_extractor.py`
+      : path.resolve(projectRoot, '../invoice-processor/src/ai_extractor.py');
     // 执行并返回 JSON 数据...
   }
   ```
@@ -72,7 +74,7 @@ D:\03resource\_Projects\reimbursement-agent/
 
 ### 3.1 真实测试样本 (Golden Dataset)
 我们将以你今年真实的未报销数据和已报销数据为靶子：
-1. **测试 A**：扫描 `D:\Works\发票\2026泰康\884803-2026.3.15-2026.3.27` 和 `884804-2026.3.27-2026.4.16`。
+1. **测试 A**：扫描派遣目录中的 `884803-2026.3.15-2026.3.27` 和 `884804-2026.3.27-2026.4.16`。
    * 预期：检测到 884803 与 884804 属同一天交接的连转派遣，自动推导虚拟行程，并将 884804 中的“5月20日”火车票识别为超限误放，提醒用户移出。
 2. **测试 B**：自动识别 `884804` 中的 `微信图片_*.jpg`，验证 AI 视觉能否准确读取微信文字，重命名为主管同意证明并分类。
 
