@@ -1,0 +1,26 @@
+{
+  "name": "reimbursement-agent",
+  "version": "1.0.0",
+  "description": "Smart Travel Reimbursement Agent built on pi-mono and invoice-processor",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mariozechner/pi-agent-core": "file:../pi-mono/packages/agent",
+    "@mariozechner/pi-ai": "file:../pi-mono/packages/ai",
+    "@sinclair/typebox": "^0.32.35",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "tsx": "^4.20.3",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
