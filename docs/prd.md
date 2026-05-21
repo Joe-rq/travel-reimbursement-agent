@@ -16,7 +16,7 @@
 sequenceDiagram
     autonumber
     actor User as 差旅用户
-    participant Agent as 智能脑 (TS + pi-agent-core)
+    participant Agent as 报销单管家 (TS + pi-agent-core)
     participant Engine as 执行引擎 (Python + OCR)
     participant Inbox as Inbox 收件箱
 
@@ -55,7 +55,7 @@ sequenceDiagram
 
 | 系统 UI 字段 | 智能体解析/填充源 | 填报规范与业务逻辑 |
 | :--- | :--- | :--- |
-| **姓名** | 固定值：`乔瑞琪` | 自动匹配。 |
+| **姓名** | 环境变量 `USER_NAME` | 自动匹配。 |
 | **派遣单类型** | 固定值：`售后或集中派遣单` | 自动选择。 |
 | **选择派遣单** | 从文件夹名提取的派遣单号 (e.g. `884803`) | 自动关联系统生成的派遣单。 |
 | **出发时间** | 火车票/飞机行程单的实际出发时间 | 精确到分钟（例如：`2026-03-15 08:30`）。 |

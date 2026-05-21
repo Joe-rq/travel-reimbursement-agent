@@ -34,7 +34,7 @@ export interface VirtualTrip {
 
 export interface SystemUIInputCard {
   dispatchId: string;
-  name: string;        // 乔瑞琪
+  name: string;        // 报销人姓名
   dispatchType: string;// 售后或集中派遣单
   departureTime: string;
   originCity: string;

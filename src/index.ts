@@ -26,7 +26,7 @@ async function main() {
   agent.subscribe((event: any) => {
     switch (event.type) {
       case 'agent_start':
-        console.log('\n🤖 [智能脑] 启动任务解析流程...');
+        console.log('\n🤖 [报销单管家] 启动任务解析流程...');
         break;
       case 'tool_execution_start':
         console.log(`\n🛠️ [执行工具] 正在调用: ${event.toolName} (${event.toolCallId})...`);
@@ -35,7 +35,7 @@ async function main() {
         console.log(`✅ [工具完成] 执行成功。`);
         break;
       case 'message_start':
-        process.stdout.write('🤖 [智能脑] 回复: ');
+        process.stdout.write('🤖 [报销单管家] 回复: ');
         break;
       case 'message_update':
         // Stream the assistant's text delta to terminal
@@ -58,7 +58,7 @@ async function main() {
   console.log('--------------------------------------------------------');
 
   while (true) {
-    const input = await askQuestion('\n👤 乔瑞琪: ');
+    const input = await askQuestion('\n👤 我: ');
     if (input.trim().toLowerCase() === 'exit' || input.trim().toLowerCase() === 'quit') {
       console.log('👋 感谢使用差旅发票智能管家！再见！');
       rl.close();

@@ -32,6 +32,7 @@ function loadMergedEnv() {
 loadMergedEnv();
 
 // Initializing tool instances
+const userName = process.env.USER_NAME || '用户';
 const fileScanner = new FileScanner();
 const pyBridge = new PyBridge();
 const timelineSolver = new TimelineSolver();
@@ -166,7 +167,8 @@ const solveTimelineTool: AgentTool = {
       dispatchId,
       records,
       currentChain.virtualTrips,
-      currentChain.remarks
+      currentChain.remarks,
+      userName
     );
 
     return {
@@ -274,13 +276,13 @@ const generateDeliverablesTool: AgentTool = {
     
     // 1. Generate Guide Markdown File
     const mdPath = path.join(outputDir, '填报指南对照表.md');
-    docGenerator.generateMarkdownGuide(summary, warnings, mdPath);
+    docGenerator.generateMarkdownGuide(summary, warnings, mdPath, userName);
     
     // 2. Generate Signable declarations (Waivers) as plain text files
     const hasDowngrade = summary.uiCards.some((c: any) => c.remarks.includes('降级'));
     if (hasDowngrade) {
       docGenerator.writeDeclarationFile('DOWNGRADE', {
-        name: '乔瑞琪',
+        name: userName,
         dispatchId: summary.dispatchId,
         date: new Date().toLocaleDateString()
       }, path.join(outputDir, '自愿降级二等座差额声明书.txt'));
@@ -289,7 +291,7 @@ const generateDeliverablesTool: AgentTool = {
     const hasLoopBreak = summary.uiCards.some((c: any) => c.remarks.includes('连转'));
     if (hasLoopBreak) {
       docGenerator.writeDeclarationFile('LOOP_BREAK', {
-        name: '乔瑞琪',
+        name: userName,
         dispatchId: summary.dispatchId,
         date: new Date().toLocaleDateString()
       }, path.join(outputDir, '多项目连转派遣差旅合规声明书.txt'));
@@ -358,7 +360,7 @@ const deepseekModel: Model<"openai-completions"> = {
 export function createReimbursementAgent(): Agent {
   const agent = new Agent({
     initialState: {
-      systemPrompt: `你是一个专业的“差旅报销发票智能管家”。你的定位是协助用户（乔瑞琪）处理复杂且无API的企业内部差旅填报报销，担任“填报准备副驾驶”。
+      systemPrompt: `你是一个专业的”差旅报销发票智能管家”。你的定位是协助用户处理复杂且无API的企业内部差旅填报报销，担任”填报准备副驾驶”。
 
 在执行任务时，你必须严格遵循以下工作流 and 业务规范：
 1. 【文件扫描与去重】：调用 scanInbox 扫描文件夹中的PDF/照片。根据文件的 MD5 哈希剔除由于复制产生的所有重复发票，避免重复报销。同时识别错位的发票日期（如开票日期早于出差日期），向用户发出审计警告。

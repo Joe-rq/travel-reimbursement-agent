@@ -9,12 +9,13 @@ export class DocGenerator {
   generateMarkdownGuide(
     summary: ReimbursementSummary,
     warnings: string[],
-    outputPath: string
+    outputPath: string,
+    userName: string = '用户'
   ): string {
     const lines: string[] = [];
 
     lines.push(`# 差旅报销填报指南对照卡片 (Reimbursement Guide Card)`);
-    lines.push(`> **派遣单号**: \`${summary.dispatchId}\` | **报销人**: \`乔瑞琪\` | **智能分析时间**: ${new Date().toLocaleString()}`);
+    lines.push(`> **派遣单号**: \`${summary.dispatchId}\` | **报销人**: \`${userName}\` | **智能分析时间**: ${new Date().toLocaleString()}`);
     lines.push(``);
 
     if (warnings.length > 0) {

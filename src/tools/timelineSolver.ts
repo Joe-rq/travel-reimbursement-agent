@@ -150,7 +150,8 @@ export class TimelineSolver {
     dispatchId: string,
     records: TripRecord[],
     virtualTrips: VirtualTrip[],
-    globalRemarks: string
+    globalRemarks: string,
+    userName: string = '用户'
   ): SystemUIInputCard[] {
     const cards: SystemUIInputCard[] = [];
 
@@ -162,7 +163,7 @@ export class TimelineSolver {
     for (const v of startVirtuals) {
       cards.push({
         dispatchId,
-        name: '乔瑞琪',
+        name: userName,
         dispatchType: '售后或集中派遣单',
         departureTime: v.departureTime,
         originCity: v.origin,
@@ -190,7 +191,7 @@ export class TimelineSolver {
 
       cards.push({
         dispatchId,
-        name: '乔瑞琪',
+        name: userName,
         dispatchType: '售后或集中派遣单',
         departureTime: `${rec.date} ${rec.time || '09:00'}`,
         originCity: this.standardizeCity(rec.origin),
@@ -209,7 +210,7 @@ export class TimelineSolver {
     for (const v of endVirtuals) {
       cards.push({
         dispatchId,
-        name: '乔瑞琪',
+        name: userName,
         dispatchType: '售后或集中派遣单',
         departureTime: v.departureTime,
         originCity: v.origin,
