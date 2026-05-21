@@ -92,12 +92,41 @@ export class FileScanner {
   }
 
   /**
+   * Resolve a possibly abbreviated directory path by fuzzy-matching
+   * the last segment against actual subdirectories (prefix match).
+   * e.g. "...\884803" matches "...\884803-2026.3.15-2026.3.27"
+   */
+  resolveDispatchDir(dirPath: string): string {
+    if (fs.existsSync(dirPath)) return dirPath;
+
+    const parent = path.dirname(dirPath);
+    const targetPrefix = path.basename(dirPath);
+
+    if (!fs.existsSync(parent)) return dirPath; // let caller handle the error
+
+    const candidates = fs.readdirSync(parent)
+      .filter(name => name.startsWith(targetPrefix) && fs.statSync(path.join(parent, name)).isDirectory())
+      .sort(); // deterministic ordering
+
+    if (candidates.length === 1) return path.join(parent, candidates[0]);
+    if (candidates.length > 1) {
+      // Multiple matches — warn but pick the first one
+      console.warn(`[FileScanner] 多个目录匹配 "${targetPrefix}"，使用: ${candidates[0]}`);
+      return path.join(parent, candidates[0]);
+    }
+
+    return dirPath; // no match, return original and let caller handle
+  }
+
+  /**
    * Scan a dispatch folder
    */
   scanDirectory(dirPath: string): ScannedFile[] {
-    if (!fs.existsSync(dirPath)) {
+    const resolved = this.resolveDispatchDir(dirPath);
+    if (!fs.existsSync(resolved)) {
       throw new Error(`Directory does not exist: ${dirPath}`);
     }
+    dirPath = resolved;
 
     const files = fs.readdirSync(dirPath);
     const scannedFiles: ScannedFile[] = [];
@@ -152,9 +181,10 @@ export class FileScanner {
     const warnings: ScanWarning[] = [];
 
     for (const dir of dispatchDirs) {
-      if (!fs.existsSync(dir.path)) continue;
-      
-      const files = this.scanDirectory(dir.path);
+      const resolvedPath = this.resolveDispatchDir(dir.path);
+      if (!fs.existsSync(resolvedPath)) continue;
+
+      const files = this.scanDirectory(resolvedPath);
       const startMs = new Date(dir.start).getTime();
       const endMs = new Date(dir.end).getTime();
 

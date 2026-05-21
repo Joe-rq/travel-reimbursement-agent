@@ -20,6 +20,10 @@ export interface OcrResult {
   vehicleNumber?: string;
   category: '城际交通' | '市内交通' | '酒店住宿' | '其他';
   subCategory?: string;
+  seatClass?: string;
+  vendor?: string;
+  distanceKm?: number;
+  description?: string;
 }
 
 export class PyBridge {
@@ -27,7 +31,6 @@ export class PyBridge {
   private processorSrc: string;
 
   constructor() {
-    // Read from env vars, fallback to sibling project relative path
     this.processorSrc = process.env.INVOICE_PROCESSOR_SRC
       || path.resolve(projectRoot, 'engines/invoice-processor/src');
     this.pythonExe = process.env.PYTHON_PATH
@@ -39,42 +42,45 @@ export class PyBridge {
   }
 
   /**
-   * Run the Python classifier/extractor for a given PDF invoice or itinerary
+   * 将 PDF 各页转换为 base64 编码的 PNG 图片
    */
-  async extractInvoiceData(pdfPath: string): Promise<OcrResult[]> {
-    const command = `"${this.pythonExe}" -c "
-import sys
+  async convertPdfToImages(pdfPath: string, dpi = 200): Promise<string[]> {
+    // Use a temp script file to avoid shell escaping issues with inline Python
+    const script = `
+import sys, base64, json, fitz
 sys.path.insert(0, r'${this.processorSrc}')
-from ai_extractor import AIExtractor
-import json
-try:
-    extractor = AIExtractor()
-    records = extractor.extract_from_pdf(r'${pdfPath}')
-    print(json.dumps(records, ensure_ascii=False))
-except Exception as e:
-    print(json.dumps({'error': str(e)}))
-"`;
+from utils.pdf_converter import pdf_page_to_png_bytes
+doc = fitz.open(r'${pdfPath}')
+pages = []
+for i in range(len(doc)):
+    png_bytes = pdf_page_to_png_bytes(r'${pdfPath}', i, dpi=${dpi})
+    pages.append(base64.b64encode(png_bytes).decode())
+doc.close()
+sys.stdout.buffer.write(json.dumps(pages).encode())
+`;
+
+    const tmpScript = path.resolve(projectRoot, '.tmp_pdf_convert.py');
+    fs.writeFileSync(tmpScript, script, 'utf8');
 
     try {
-      const { stdout, stderr } = await execAsync(command);
+      const { stdout, stderr } = await execAsync(
+        `"${this.pythonExe}" "${tmpScript}"`,
+        { maxBuffer: 50 * 1024 * 1024 },
+      );
       if (stderr && stderr.includes('Error')) {
-        console.error(`[PyBridge Warning] Python stderr: ${stderr}`);
+        console.warn(`[PyBridge] PDF conversion warning: ${stderr}`);
       }
-      
-      const parsed = JSON.parse(stdout.trim());
-      if (parsed.error) {
-        throw new Error(parsed.error);
-      }
-      return parsed as OcrResult[];
+      return JSON.parse(stdout.trim()) as string[];
     } catch (error: any) {
-      console.error(`[PyBridge Error] Failed to extract PDF: ${pdfPath}. Error: ${error.message}`);
-      // Fallback: parse basic metadata from filename or return empty list
-      return [];
+      throw new Error(`PDF 转图片失败: ${pdfPath} — ${error.message}`);
+    } finally {
+      // Clean up temp script
+      try { fs.unlinkSync(tmpScript); } catch { /* ignore */ }
     }
   }
 
   /**
-   * Run the Python PDF Layout engine to compile A4 print-ready PDFs
+   * 生成 A4 拼接装订 PDF
    */
   async generateMergedPdf(inputDirs: string[], outputPath: string): Promise<string> {
     const inputDirsStr = inputDirs.map(d => `r'${d}'`).join(', ');

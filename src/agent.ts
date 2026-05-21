@@ -2,6 +2,7 @@ import { Agent, AgentTool, AgentToolResult } from '@mariozechner/pi-agent-core';
 import { getModel, Type, Model } from '@mariozechner/pi-ai';
 import { FileScanner } from './tools/fileScanner.js';
 import { PyBridge } from './tools/pyBridge.js';
+import { InvoiceOcr } from './tools/invoiceOcr.js';
 import { TimelineSolver } from './tools/timelineSolver.js';
 import { ComplianceAuditor } from './tools/complianceAuditor.js';
 import { AiVisionScanner } from './tools/aiVisionScanner.js';
@@ -65,72 +66,89 @@ const scanInboxTool: AgentTool = {
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { dispatchDirs } = params;
     const auditResult = fileScanner.auditGlobalFiles(dispatchDirs);
-    
+
     // Convert Map to record for serialization
     const duplicateDetails: any[] = [];
+    const allUniqueFiles: string[] = [];
     for (const [md5, files] of auditResult.deduplicatedFiles.entries()) {
       if (files.length > 1) {
         duplicateDetails.push({ md5, files });
       }
+      // Collect representative path from each unique file
+      allUniqueFiles.push(files[0].absolutePath);
     }
+
+    // Build categorized file listing
+    const fileListLines = allUniqueFiles.length > 0
+      ? allUniqueFiles.map((f, i) => `  ${i + 1}. ${f}`).join('\n')
+      : '  (目录为空或不存在)';
 
     return {
       content: [
         {
           type: 'text',
-          text: `📂 扫描审计完成！\n- 发现警告: ${auditResult.warnings.length} 个\n- 重复发票: ${duplicateDetails.length} 组\n\n智能体将自动在后续处理中应用去重策略，只保留唯一发票，并提醒你核减错位日期。`
+          text: `📂 扫描审计完成！\n- 发现警告: ${auditResult.warnings.length} 个\n- 重复发票: ${duplicateDetails.length} 组\n- 去重后唯一文件: ${allUniqueFiles.length} 个\n\n文件清单：\n${fileListLines}\n\n智能体将自动在后续处理中应用去重策略，只保留唯一发票，并提醒你核减错位日期。`
         }
       ],
       details: {
         warnings: auditResult.warnings,
-        duplicates: duplicateDetails
+        duplicates: duplicateDetails,
+        uniqueFiles: allUniqueFiles
       }
     };
   }
 };
 
 /**
- * Tool 2: Invoice PDF Extractor Tool
+ * Tool 2: Invoice PDF Extractor Tool (using pi-ai vision model)
  */
 const extractInvoicesTool: AgentTool = {
   name: 'extractInvoices',
-  description: '驱动底层 Python OCR 执行器解析发票 PDF，提取出发票内的实际乘车/出差的明细信息，包括出发时间、到达时间、实际城市及金额。',
-  label: '🚕 发票 OCR 解析',
+  description: '使用 AI 视觉模型解析发票 PDF，支持铁路客票、网约车行程单、酒店发票等多种类型，提取实际的乘车/出差明细信息。',
+  label: '🔍 发票 OCR 解析',
   parameters: Type.Object({
     pdfPaths: Type.Array(Type.String({ description: '发票或行程单 PDF 绝对路径' }))
   }),
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { pdfPaths } = params;
     const records: TripRecord[] = [];
-    
+    const errors: string[] = [];
+
     for (const pdf of pdfPaths) {
-      if (!fs.existsSync(pdf)) continue;
-      const extracted = await pyBridge.extractInvoiceData(pdf);
-      
-      for (const item of extracted) {
-        records.push({
-          id: Math.random().toString(36).substr(2, 9),
-          date: item.date || '2026-01-01',
-          time: item.time || '00:00',
-          category: item.category,
-          subCategory: item.subCategory,
-          amount: item.amount || 0,
-          origin: item.origin || '',
-          destination: item.destination || '',
-          vehicleNumber: item.vehicleNumber,
-          rawFile: pdf
-        });
+      if (!fs.existsSync(pdf)) {
+        errors.push(`文件不存在: ${pdf}`);
+        continue;
+      }
+
+      try {
+        const extracted = await invoiceOcr.extract(pdf);
+
+        for (const item of extracted) {
+          records.push({
+            id: Math.random().toString(36).substr(2, 9),
+            date: item.date || '2026-01-01',
+            time: item.time || '00:00',
+            category: item.category,
+            subCategory: item.subCategory,
+            amount: item.amount || 0,
+            origin: item.origin || '',
+            destination: item.destination || '',
+            vehicleNumber: item.vehicleNumber,
+            rawFile: pdf
+          });
+        }
+      } catch (ocrError: any) {
+        errors.push(`${path.basename(pdf)}: ${ocrError.message}`);
       }
     }
 
+    const summary = errors.length > 0
+      ? `⚠️ 部分文件解析失败:\n${errors.map(e => `  - ${e}`).join('\n')}\n\n成功提取 ${records.length} 条记录。`
+      : `✅ 发票明细解析完成！成功从 ${pdfPaths.length} 个文件中提取出 ${records.length} 条行程明细记录。`;
+
     return {
-      content: [
-        {
-          type: 'text',
-          text: `🚕 发票明细解析完成！成功从 ${pdfPaths.length} 个文件中提取出 ${records.length} 条真实行程明细记录。`
-        }
-      ],
-      details: { records }
+      content: [{ type: 'text', text: summary }],
+      details: { records, errors: errors.length > 0 ? errors : undefined }
     };
   }
 };
@@ -360,13 +378,41 @@ const deepseekModel: Model<"openai-completions"> = {
   }
 };
 
+// Vision model for invoice OCR (ZhipuAI GLM via OpenAI-compatible API)
+const visionModel: Model<"openai-completions"> = {
+  id: process.env.ZHIPU_VISION_MODEL || 'glm-4.6v-flash',
+  name: 'ZhipuAI GLM-4.6V Flash',
+  api: 'openai-completions',
+  provider: 'zai',
+  baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+  reasoning: false,
+  input: ['text', 'image'],
+  cost: { input: 0.01, output: 0.01, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 8192,
+  maxTokens: 4096,
+  compat: {
+    supportsStore: false,
+    supportsDeveloperRole: false,
+    supportsReasoningEffort: false,
+    supportsUsageInStreaming: false,
+    maxTokensField: 'max_tokens',
+    requiresToolResultName: false,
+    requiresAssistantAfterToolResult: false,
+    requiresThinkingAsText: false,
+    thinkingFormat: 'openai',
+    supportsStrictMode: false,
+  }
+};
+
+const invoiceOcr = new InvoiceOcr(visionModel, pyBridge);
+
 /**
  * Initializes and returns the stateful Reimbursement Agent
  */
 export function createReimbursementAgent(): Agent {
   const agent = new Agent({
     initialState: {
-      systemPrompt: `你是一个专业的”差旅报销发票智能管家”。你的定位是协助用户处理复杂且无API的企业内部差旅填报报销，担任”填报准备副驾驶”。
+      systemPrompt: `你是一个专业的”差旅报销发票智能管家”，你的名字叫”报销单管家”。你的定位是协助用户处理复杂且无API的企业内部差旅填报报销，担任”填报准备副驾驶”。
 
 在执行任务时，你必须严格遵循以下工作流 and 业务规范：
 1. 【文件扫描与去重】：调用 scanInbox 扫描文件夹中的PDF/照片。根据文件的 MD5 哈希剔除由于复制产生的所有重复发票，避免重复报销。同时识别错位的发票日期（如开票日期早于出差日期），向用户发出审计警告。
@@ -390,9 +436,11 @@ export function createReimbursementAgent(): Agent {
       ]
     },
     getApiKey: (provider: string) => {
-      // Whenever openai-completions API key is requested, return DEEPSEEK_API_KEY
       if (provider === 'openai' || provider === 'deepseek') {
         return process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY;
+      }
+      if (provider === 'zai') {
+        return process.env.ZHIPU_API_KEY;
       }
       return undefined;
     }
