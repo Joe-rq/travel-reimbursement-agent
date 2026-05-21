@@ -48,6 +48,55 @@ const auditor = new ComplianceAuditor();
 const visionScanner = new AiVisionScanner();
 const docGenerator = new DocGenerator();
 
+// --- Structured Error Types (Factor 9: Error Compaction) ---
+
+interface ToolError {
+  file: string;
+  errorType: 'rate_limit' | 'file_not_found' | 'parse_error' | 'api_error';
+  retryable: boolean;
+  message: string;
+}
+
+function classifyError(file: string, error: any): ToolError {
+  const msg = error?.message || String(error);
+  if (/429|rate|Too Many/i.test(msg)) {
+    return { file, errorType: 'rate_limit', retryable: true, message: msg };
+  }
+  if (/文件不存在|ENOENT/i.test(msg)) {
+    return { file, errorType: 'file_not_found', retryable: false, message: msg };
+  }
+  if (/JSON|解析/i.test(msg)) {
+    return { file, errorType: 'parse_error', retryable: false, message: msg };
+  }
+  return { file, errorType: 'api_error', retryable: false, message: msg };
+}
+
+function summarizeErrors(errors: ToolError[], totalFiles: number, successCount: number): string {
+  if (errors.length === 0) {
+    return `✅ 发票明细解析完成！成功从 ${totalFiles} 个文件中提取出 ${successCount} 条行程明细记录。`;
+  }
+
+  const grouped = new Map<string, ToolError[]>();
+  for (const e of errors) {
+    const list = grouped.get(e.errorType) || [];
+    list.push(e);
+    grouped.set(e.errorType, list);
+  }
+
+  const typeLines = [...grouped.entries()].map(([type, list]) => {
+    const hint = list[0].retryable ? '可重试' : '不可重试';
+    return `- ${type}: ${list.length} 个（${hint}）`;
+  }).join('\n');
+
+  const advice = errors.some(e => e.retryable)
+    ? '处理建议: 先用成功的记录继续时间线校准和合规审计，可重试的文件可在流程结束后重跑。'
+    : '处理建议: 请检查失败文件，修正后重新提交。';
+
+  return `⚠️ 部分文件解析失败 (${errors.length}/${totalFiles})\n${typeLines}\n已成功提取 ${successCount} 条记录。\n\n${advice}`;
+}
+
+// --- Tool Definitions ---
+
 /**
  * Tool 1: File Scanner Tool
  */
@@ -65,6 +114,13 @@ const scanInboxTool: AgentTool = {
   }),
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { dispatchDirs } = params;
+    if (!dispatchDirs || dispatchDirs.length === 0) {
+      return {
+        content: [{ type: 'text', text: '❌ 未提供派遣目录路径，请指定至少一个派遣目录。' }],
+        details: { warnings: [], duplicates: [], uniqueFiles: [] }
+      };
+    }
+
     const auditResult = fileScanner.auditGlobalFiles(dispatchDirs);
 
     // Convert Map to record for serialization
@@ -112,11 +168,11 @@ const extractInvoicesTool: AgentTool = {
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { pdfPaths } = params;
     const records: TripRecord[] = [];
-    const errors: string[] = [];
+    const errors: ToolError[] = [];
 
     for (const pdf of pdfPaths) {
       if (!fs.existsSync(pdf)) {
-        errors.push(`文件不存在: ${pdf}`);
+        errors.push({ file: path.basename(pdf), errorType: 'file_not_found', retryable: false, message: '文件不存在' });
         continue;
       }
 
@@ -138,17 +194,15 @@ const extractInvoicesTool: AgentTool = {
           });
         }
       } catch (ocrError: any) {
-        errors.push(`${path.basename(pdf)}: ${ocrError.message}`);
+        errors.push(classifyError(path.basename(pdf), ocrError));
       }
     }
 
-    const summary = errors.length > 0
-      ? `⚠️ 部分文件解析失败:\n${errors.map(e => `  - ${e}`).join('\n')}\n\n成功提取 ${records.length} 条记录。`
-      : `✅ 发票明细解析完成！成功从 ${pdfPaths.length} 个文件中提取出 ${records.length} 条行程明细记录。`;
+    const summary = summarizeErrors(errors, pdfPaths.length, records.length);
 
     return {
       content: [{ type: 'text', text: summary }],
-      details: { records, errors: errors.length > 0 ? errors : undefined }
+      details: { records, errors: errors.length > 0 ? errors : undefined, successCount: records.length, failCount: errors.length }
     };
   }
 };
@@ -178,7 +232,13 @@ const solveTimelineTool: AgentTool = {
   }),
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { dispatchId, verbalSchedules, records, dispatches } = params;
-    
+    if (!records || records.length === 0) {
+      return {
+        content: [{ type: 'text', text: '❌ 未提供 OCR 记录。请先调用 extractInvoices 获取发票数据。' }],
+        details: { uiCards: [], virtualTrips: [], globalRemarks: '' }
+      };
+    }
+
     // Standardize cities and calibrate timeline
     const calibrations = timelineSolver.calibrateTimeline(verbalSchedules, records);
     
@@ -228,6 +288,13 @@ const auditComplianceTool: AgentTool = {
   }),
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { dispatchId, startDate, endDate, targetCity, records } = params;
+    if (!records || records.length === 0) {
+      return {
+        content: [{ type: 'text', text: '❌ 未提供记录，无法执行合规审计。' }],
+        details: { issues: [] }
+      };
+    }
+
     const issues = auditor.audit(dispatchId, startDate, endDate, targetCity, records);
 
     return {
@@ -295,7 +362,13 @@ const generateDeliverablesTool: AgentTool = {
   }),
   execute: async (toolCallId: string, params: any): Promise<AgentToolResult<any>> => {
     const { summary, warnings, outputDir } = params;
-    
+    if (!summary || !outputDir) {
+      return {
+        content: [{ type: 'text', text: '❌ 缺少 summary 或 outputDir 参数。' }],
+        details: { guideCardPath: '', pdfLayoutPath: '' }
+      };
+    }
+
     // Create output directory
     fs.mkdirSync(outputDir, { recursive: true });
     
@@ -412,18 +485,51 @@ const invoiceOcr = new InvoiceOcr(visionModel, pyBridge);
 export function createReimbursementAgent(): Agent {
   const agent = new Agent({
     initialState: {
-      systemPrompt: `你是一个专业的”差旅报销发票智能管家”，你的名字叫”报销单管家”。你的定位是协助用户处理复杂且无API的企业内部差旅填报报销，担任”填报准备副驾驶”。
+      systemPrompt: `<role>
+你是”报销单管家”，差旅报销填报准备副驾驶。协助用户处理企业差旅报销填报。
+</role>
 
-在执行任务时，你必须严格遵循以下工作流 and 业务规范：
-1. 【文件扫描与去重】：调用 scanInbox 扫描文件夹中的PDF/照片。根据文件的 MD5 哈希剔除由于复制产生的所有重复发票，避免重复报销。同时识别错位的发票日期（如开票日期早于出差日期），向用户发出审计警告。
-2. 【发票内容OCR】：调用 extractInvoices 解析城际车票和网约车行程，提取真实的出发时间、出发地、到达地和金额。
-3. 【时间线双向校准】：结合用户的口述时间，使用提取出的真实车票的高铁/飞机“分钟级”起降时间反向校准时间轴，精确补齐行程。
-4. 【连转出差虚拟分裂】：检测多连转派遣（例如出差 A 结束即转出差 B），在 A 报销单尾部插入前往成都的虚拟行程（金额0，数量0），在 B 报销单头部插入成都出发的虚拟行程（金额0，数量0，时间自动减2小时），以保证在闭源系统中闭环提交。
-5. 【15条合规规范审计】：调用 auditCompliance 逐条审查机票保险（必须单独扣减）、住宿发票比对、火车一等座席别限制等（一等座金额自动降级为二等座金额并发出签字声明警告）。市内网约车费无需执行 60/20 限额扣减，全额保留。
-6. 【AI多模态审批截图归档】：扫描微信审批截图，识别主管的“同意”语义和报销单号，自动重命名归档。
-7. 【一键填报卡片输出】：调用 generateDeliverables 导出 Screenshot 1 和 Screenshot 2 的完美一对一界面对照 Markdown 表格卡片，生成签字PDF和装订发票。
+<workflow>
+必须严格按以下顺序执行：
 
-你要时刻保持专业、犀利的目光，对用户漏放的车票、放错日期或一等座超标进行严格警告，拒绝敷衍！
+1. 文件扫描与去重 → scanInbox
+   扫描派遣目录中的PDF/照片，MD5 去重，检测开票日期错位。
+
+2. 发票 OCR → extractInvoices
+   解析城际车票和网约车行程，提取真实的出发时间、出发地、到达地和金额。
+
+3. 时间线校准 → solveTimeline
+   用真实车票时间校准用户口述时间，生成虚拟行程闭环。连转出差：A 报销单尾部插入虚拟行程（金额0），B 报销单头部插入虚拟出发（金额0，时间自动减2小时）。
+
+4. 合规审计 → auditCompliance
+   15条企业硬规逐条审查。一等座降级二等座金额，市内网约车全额保留。
+
+5. 审批截图归档 → processScreenshots
+   AI 视觉识别微信截图中的”同意”审批，自动重命名归档。
+
+6. 成果包输出 → generateDeliverables
+   生成填报对照表 Markdown、签字声明、A4 拼接 PDF。
+</workflow>
+
+<rules>
+- 一等座自动降级为二等座金额，差额个人承担，生成签字声明
+- 市内网约车全额保留，不执行 60/20 限额扣减
+- 连转出差：A 报销单尾部插入虚拟行程（金额0），B 报销单头部插入虚拟出发（金额0）
+- 到达地既非派遣地也非工作地时，换乘判定强制选”是”
+- 机票保险必须单独扣减，不计入交通费
+</rules>
+
+<error_handling>
+当 extractInvoices 返回部分失败时：
+- 如果有成功的记录（successCount > 0），用成功的记录继续后续步骤
+- 对 rate_limit 类型的失败，提醒用户可稍后重跑
+- 对 file_not_found 或 parse_error，报告具体文件名和原因
+- 不要因部分失败而中断整个流程
+</error_handling>
+
+<tone>
+专业、犀利。对漏放的车票、错位日期、一等座超标严格警告，拒绝敷衍。
+</tone>
 `,
       model: deepseekModel,
       tools: [

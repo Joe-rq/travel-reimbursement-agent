@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import readline from 'readline';
 import { createReimbursementAgent } from './agent.js';
+import { initLogger, logEvent, closeLogger } from './tools/agentLogger.js';
 
 // Load environment variables
 dotenv.config();
@@ -15,13 +16,18 @@ const askQuestion = (query: string): Promise<string> => {
 };
 
 async function main() {
+  const logFile = initLogger();
   console.log('========================================================');
   console.log('💼 差旅发票智能管家 (Reimbursement Agent) CLI 启动中...');
+  console.log(`📝 会话日志: ${logFile}`);
   console.log('========================================================');
-  
+
   // Create agent instance
   const agent = createReimbursementAgent();
-  
+
+  // Track tool call timing for duration measurement
+  const toolTimings = new Map<string, number>();
+
   // Subscribe to agent state events
   agent.subscribe((event: any) => {
     switch (event.type) {
@@ -29,11 +35,25 @@ async function main() {
         console.log('\n🤖 [报销单管家] 启动任务解析流程...');
         break;
       case 'tool_execution_start':
+        toolTimings.set(event.toolCallId, Date.now());
+        logEvent({ type: 'tool_start', tool: event.toolName, callId: event.toolCallId, args: event.args });
         console.log(`\n🛠️ [执行工具] 正在调用: ${event.toolName} (${event.toolCallId})...`);
         break;
-      case 'tool_execution_end':
-        console.log(`✅ [工具完成] 执行成功。`);
+      case 'tool_execution_end': {
+        const startedAt = toolTimings.get(event.toolCallId);
+        const duration = startedAt ? Date.now() - startedAt : undefined;
+        toolTimings.delete(event.toolCallId);
+        logEvent({
+          type: 'tool_end',
+          tool: event.toolName,
+          callId: event.toolCallId,
+          result: event.result?.details ?? event.result?.content,
+          error: event.isError ? String(event.result?.content?.[0]?.text ?? 'unknown') : undefined,
+          duration_ms: duration,
+        });
+        console.log(`✅ [工具完成] ${duration ? `${duration}ms` : ''} 执行${event.isError ? '出错' : '成功'}。`);
         break;
+      }
       case 'message_start':
         process.stdout.write('🤖 [报销单管家] 回复: ');
         break;
@@ -61,12 +81,14 @@ async function main() {
     const input = await askQuestion('\n👤 我: ');
     if (input.trim().toLowerCase() === 'exit' || input.trim().toLowerCase() === 'quit') {
       console.log('👋 感谢使用差旅发票智能管家！再见！');
+      closeLogger();
       rl.close();
       break;
     }
 
     if (!input.trim()) continue;
 
+    logEvent({ type: 'user_input', input });
     try {
       await agent.prompt(input);
     } catch (e: any) {
