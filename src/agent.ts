@@ -158,11 +158,11 @@ export function createReimbursementAgent(): Agent {
       pdfPaths: Type.Array(Type.String({ description: '发票或行程单 PDF 绝对路径' }))
     }),
     execute: async (toolCallId: string, params: any, signal?: AbortSignal): Promise<AgentToolResult<any>> => {
-      const { pdfPaths } = params;
+      const resolvedPaths = (params.pdfPaths && params.pdfPaths.length > 0) ? params.pdfPaths : state.scannedFiles;
       const records: TripRecord[] = [];
       const errors: ToolError[] = [];
 
-      for (const pdf of pdfPaths) {
+      for (const pdf of resolvedPaths) {
         if (!fs.existsSync(pdf)) {
           errors.push({ file: path.basename(pdf), errorType: 'file_not_found', retryable: false, message: '文件不存在' });
           continue;
@@ -192,7 +192,7 @@ export function createReimbursementAgent(): Agent {
 
       state.records = records;
 
-      const summary = summarizeErrors(errors, pdfPaths.length, records.length);
+      const summary = summarizeErrors(errors, resolvedPaths.length, records.length);
 
       return {
         content: [{ type: 'text', text: summary }],
@@ -350,16 +350,18 @@ export function createReimbursementAgent(): Agent {
     description: '生成填报对照表.md、签字声明和A4拼接PDF。前置条件：依赖 solveTimeline 的 uiCards 和 auditCompliance 的 issues。过早调用会生成不完整的成果包。',
     label: '📦 成果包输出生成',
     parameters: Type.Object({
-      summary: Type.Any({ description: 'ReimbursementSummary 汇总数据' }),
-      warnings: Type.Array(Type.String({ description: '审计警告或提醒列表' })),
-      outputDir: Type.String({ description: '成果包保存绝对路径' })
+      outputDir: Type.String({ description: '成果包保存绝对路径' }),
+      summary: Type.Any({ description: '可选：ReimbursementSummary 汇总数据，不传则从会话状态自动构建' }),
+      warnings: Type.Array(Type.String({ description: '可选：审计警告列表，不传则从会话状态自动构建' }))
     }),
     execute: async (toolCallId: string, params: any, signal?: AbortSignal): Promise<AgentToolResult<any>> => {
+      try {
       let { summary, warnings, outputDir } = params;
+      console.log(`[generateDeliverables] params: outputDir=${outputDir}, state.uiCards=${state.uiCards.length}, state.outputDir=${state.outputDir}`);
 
-      // Fall back to session state for missing fields
+      // Always build from session state; LLM-provided values are just overrides
       outputDir = outputDir || state.outputDir;
-      if (!summary && state.uiCards.length > 0) {
+      if (state.uiCards.length > 0) {
         summary = {
           dispatchId: state.uiCards[0]?.dispatchId || '',
           accommodationAmount: 0,
@@ -374,13 +376,15 @@ export function createReimbursementAgent(): Agent {
           uiCards: state.uiCards,
         };
       }
-      if (!warnings || warnings.length === 0) {
+      if (state.issues.length > 0) {
         warnings = state.issues.map((i: any) => `[${i.severity}] ${i.message}`);
       }
 
+      console.log(`[generateDeliverables] resolved: outputDir=${outputDir}, summary.uiCards=${summary?.uiCards?.length}, warnings=${warnings?.length}`);
+
       if (!summary || !outputDir) {
         return {
-          content: [{ type: 'text', text: '❌ 缺少 summary 或 outputDir 参数。' }],
+          content: [{ type: 'text', text: `❌ 缺少必要参数：summary=${!!summary}, outputDir=${outputDir || '(空)'}` }],
           details: { guideCardPath: '', pdfLayoutPath: '' }
         };
       }
@@ -429,6 +433,13 @@ export function createReimbursementAgent(): Agent {
           pdfLayoutPath: pdfLayoutPath || '未生成'
         }
       };
+      } catch (err: any) {
+        console.error('[generateDeliverables] ERROR:', err.message, err.stack);
+        return {
+          content: [{ type: 'text', text: `❌ 生成成果包时出错: ${err.message}` }],
+          details: { guideCardPath: '', pdfLayoutPath: '' }
+        };
+      }
     }
   };
 
@@ -480,8 +491,9 @@ export function createReimbursementAgent(): Agent {
       const toolName = context.toolCall.name;
       // Compress heaviest tools; preserve timeline/audit reports for LLM decision-making
       if (toolName === 'scanInbox') {
+        const fileList = state.scannedFiles.map((f: string, i: number) => `  ${i + 1}. ${path.basename(f)}`).join('\n');
         return {
-          content: [{ type: 'text', text: `📂 扫描完成，${state.scannedFiles.length} 个唯一文件已就绪（数据已存储）。` }]
+          content: [{ type: 'text', text: `📂 扫描完成，${state.scannedFiles.length} 个唯一文件已就绪：\n${fileList}\n\n文件路径已存入状态，可直接调用 extractInvoices 无需传参。` }]
         };
       }
       if (toolName === 'extractInvoices') {
