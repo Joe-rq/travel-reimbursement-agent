@@ -1,6 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
-import type { ChatMessage, ToolCall, UseChatReturn } from '../types'
+import type { ChatMessage, Conversation, ToolCall, UseChatReturn } from '../types'
 import { generateId } from '../lib/utils'
+import {
+  loadConversations,
+  saveConversations,
+  loadCurrentId,
+  saveCurrentId,
+  generateTitle,
+  updateConversation,
+} from '../lib/storage'
 
 const TOOL_LABELS: Record<string, string> = {
   scanInbox: '📂 文件扫描审计',
@@ -13,11 +21,23 @@ const TOOL_LABELS: Record<string, string> = {
 }
 
 export function useChat(apiUrl: string): UseChatReturn {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations())
+  const [currentId, setCurrentId] = useState<string | null>(() => {
+    const saved = loadCurrentId()
+    if (saved && loadConversations().some((c) => c.id === saved)) return saved
+    return null
+  })
   const [streaming, setStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const eventSourceRef = useRef<EventSource | null>(null)
   const abortRef = useRef(false)
+
+  const currentMessages = conversations.find((c) => c.id === currentId)?.messages || []
+
+  const persist = (convs: Conversation[], activeId: string | null) => {
+    saveConversations(convs)
+    saveCurrentId(activeId)
+  }
 
   const closeConnection = useCallback(() => {
     if (eventSourceRef.current) {
@@ -26,12 +46,85 @@ export function useChat(apiUrl: string): UseChatReturn {
     }
   }, [])
 
+  const createNewConversation = useCallback(() => {
+    closeConnection()
+    setStreaming(false)
+    setError(null)
+    const id = generateId()
+    const conv: Conversation = {
+      id,
+      title: '新对话',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+    }
+    setConversations((prev) => {
+      const next = [conv, ...prev]
+      persist(next, id)
+      return next
+    })
+    setCurrentId(id)
+  }, [closeConnection])
+
+  const switchConversation = useCallback(
+    (id: string) => {
+      closeConnection()
+      setStreaming(false)
+      setError(null)
+      setCurrentId(id)
+      saveCurrentId(id)
+    },
+    [closeConnection]
+  )
+
+  const deleteConversation = useCallback(
+    (id: string) => {
+      setConversations((prev) => {
+        const next = prev.filter((c) => c.id !== id)
+        persist(next, currentId === id ? null : currentId)
+        return next
+      })
+      if (currentId === id) {
+        setCurrentId(null)
+        saveCurrentId(null)
+      }
+    },
+    [currentId]
+  )
+
+  const renameConversation = useCallback((id: string, title: string) => {
+    setConversations((prev) => {
+      const next = updateConversation(prev, id, (c) => ({ ...c, title }))
+      persist(next, id)
+      return next
+    })
+  }, [])
+
   const sendMessage = useCallback(
     (text: string, files?: File[]) => {
       if (!text.trim() && (!files || files.length === 0)) return
 
       abortRef.current = false
       setError(null)
+
+      // Ensure we have a conversation
+      let convId = currentId
+      if (!convId) {
+        convId = generateId()
+        const conv: Conversation = {
+          id: convId,
+          title: generateTitle(text),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          messages: [],
+        }
+        setConversations((prev) => {
+          const next = [conv, ...prev]
+          persist(next, convId!)
+          return next
+        })
+        setCurrentId(convId)
+      }
 
       const userMsg: ChatMessage = {
         id: generateId(),
@@ -46,24 +139,31 @@ export function useChat(apiUrl: string): UseChatReturn {
         })),
       }
 
-      setMessages((prev) => [...prev, userMsg])
+      // Add user message
+      setConversations((prev) => {
+        const next = updateConversation(prev, convId!, (c) => ({
+          ...c,
+          messages: [...c.messages, userMsg],
+          updatedAt: Date.now(),
+          title: c.title === '新对话' ? generateTitle(text) : c.title,
+        }))
+        persist(next, convId!)
+        return next
+      })
+
       setStreaming(true)
 
-      const sessionId = generateId()
+      const sessionId = convId
       const url = new URL(apiUrl, window.location.origin)
       url.searchParams.set('sessionId', sessionId)
 
-      // Upload files first if any
       const uploadFiles = async (): Promise<string[]> => {
         if (!files || files.length === 0) return []
         const uploaded: string[] = []
         for (const file of files) {
           const formData = new FormData()
           formData.append('file', file)
-          const resp = await fetch('/api/upload', {
-            method: 'POST',
-            body: formData,
-          })
+          const resp = await fetch('/api/upload', { method: 'POST', body: formData })
           if (!resp.ok) throw new Error(`上传失败: ${file.name}`)
           const data = await resp.json()
           uploaded.push(data.fileId)
@@ -71,18 +171,16 @@ export function useChat(apiUrl: string): UseChatReturn {
         return uploaded
       }
 
+      const activeConvId = convId
+
       uploadFiles()
-        .then((fileIds) => {
-          return fetch('/api/chat/send', {
+        .then((fileIds) =>
+          fetch('/api/chat/send', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              sessionId,
-              message: text,
-              files: fileIds,
-            }),
+            body: JSON.stringify({ sessionId, message: text, files: fileIds }),
           })
-        })
+        )
         .then((resp) => {
           if (!resp.ok) throw new Error('发送消息失败')
 
@@ -91,7 +189,7 @@ export function useChat(apiUrl: string): UseChatReturn {
           let currentAssistantId: string | null = null
           const toolCallsMap = new Map<string, ToolCall>()
 
-          es.onmessage = (event) => {
+          es.addEventListener('message', (event) => {
             if (abortRef.current) {
               es.close()
               return
@@ -102,12 +200,11 @@ export function useChat(apiUrl: string): UseChatReturn {
             } catch {
               // Ignore parse errors
             }
-          }
+          })
 
           es.onerror = () => {
             es.close()
             setStreaming(false)
-            setError('连接中断')
           }
 
           function handleEvent(data: any) {
@@ -121,21 +218,33 @@ export function useChat(apiUrl: string): UseChatReturn {
                   timestamp: Date.now(),
                   toolCalls: [],
                 }
-                setMessages((prev) => [...prev, assistantMsg])
+                setConversations((prev) => {
+                  const next = updateConversation(prev, activeConvId, (c) => ({
+                    ...c,
+                    messages: [...c.messages, assistantMsg],
+                    updatedAt: Date.now(),
+                  }))
+                  persist(next, activeConvId)
+                  return next
+                })
                 break
               }
 
               case 'text_delta': {
                 if (!currentAssistantId) return
-                setMessages((prev) =>
-                  prev.map((msg) => {
-                    if (msg.id !== currentAssistantId) return msg
-                    return {
-                      ...msg,
-                      content: msg.content + (data.delta || ''),
-                    }
-                  })
-                )
+                const aid = currentAssistantId
+                setConversations((prev) => {
+                  const next = updateConversation(prev, activeConvId, (c) => ({
+                    ...c,
+                    messages: c.messages.map((msg) => {
+                      if (msg.id !== aid) return msg
+                      return { ...msg, content: msg.content + (data.delta || '') }
+                    }),
+                    updatedAt: Date.now(),
+                  }))
+                  persist(next, activeConvId)
+                  return next
+                })
                 break
               }
 
@@ -149,15 +258,19 @@ export function useChat(apiUrl: string): UseChatReturn {
                   startedAt: Date.now(),
                 }
                 toolCallsMap.set(toolCall.id, toolCall)
-                setMessages((prev) =>
-                  prev.map((msg) => {
-                    if (msg.id !== currentAssistantId) return msg
-                    return {
-                      ...msg,
-                      toolCalls: [...(msg.toolCalls || []), toolCall],
-                    }
-                  })
-                )
+                const aid = currentAssistantId
+                setConversations((prev) => {
+                  const next = updateConversation(prev, activeConvId, (c) => ({
+                    ...c,
+                    messages: c.messages.map((msg) => {
+                      if (msg.id !== aid) return msg
+                      return { ...msg, toolCalls: [...(msg.toolCalls || []), toolCall] }
+                    }),
+                    updatedAt: Date.now(),
+                  }))
+                  persist(next, activeConvId)
+                  return next
+                })
                 break
               }
 
@@ -173,17 +286,24 @@ export function useChat(apiUrl: string): UseChatReturn {
                   details: data.result?.details,
                 }
                 toolCallsMap.set(toolId, updated)
-                setMessages((prev) =>
-                  prev.map((msg) => {
-                    if (msg.role !== 'assistant') return msg
-                    return {
-                      ...msg,
-                      toolCalls: (msg.toolCalls || []).map((tc) =>
-                        tc.id === toolId ? updated : tc
-                      ),
-                    }
-                  })
-                )
+                const aid = currentAssistantId
+                setConversations((prev) => {
+                  const next = updateConversation(prev, activeConvId, (c) => ({
+                    ...c,
+                    messages: c.messages.map((msg) => {
+                      if (msg.id !== aid) return msg
+                      return {
+                        ...msg,
+                        toolCalls: (msg.toolCalls || []).map((tc) =>
+                          tc.id === toolId ? updated : tc
+                        ),
+                      }
+                    }),
+                    updatedAt: Date.now(),
+                  }))
+                  persist(next, activeConvId)
+                  return next
+                })
                 break
               }
 
@@ -191,9 +311,7 @@ export function useChat(apiUrl: string): UseChatReturn {
               case 'error': {
                 es.close()
                 setStreaming(false)
-                if (data.type === 'error') {
-                  setError(data.message || '发生错误')
-                }
+                if (data.type === 'error') setError(data.message || '发生错误')
                 break
               }
             }
@@ -204,7 +322,7 @@ export function useChat(apiUrl: string): UseChatReturn {
           setStreaming(false)
         })
     },
-    [apiUrl]
+    [apiUrl, currentId]
   )
 
   const stopGeneration = useCallback(() => {
@@ -214,10 +332,16 @@ export function useChat(apiUrl: string): UseChatReturn {
   }, [closeConnection])
 
   return {
-    messages,
+    messages: currentMessages,
     streaming,
     error,
+    conversations,
+    currentConversationId: currentId,
     sendMessage,
     stopGeneration,
+    createNewConversation,
+    switchConversation,
+    deleteConversation,
+    renameConversation,
   }
 }

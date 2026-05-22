@@ -28,12 +28,26 @@ export interface ChatMessage {
   toolCalls?: ToolCall[]
 }
 
+export interface Conversation {
+  id: string
+  title: string
+  createdAt: number
+  updatedAt: number
+  messages: ChatMessage[]
+}
+
 export interface UseChatReturn {
   messages: ChatMessage[]
   streaming: boolean
   error: string | null
+  conversations: Conversation[]
+  currentConversationId: string | null
   sendMessage: (text: string, files?: File[]) => void
   stopGeneration: () => void
+  createNewConversation: () => void
+  switchConversation: (id: string) => void
+  deleteConversation: (id: string) => void
+  renameConversation: (id: string, title: string) => void
 }
 
 export interface AgentEvent {
