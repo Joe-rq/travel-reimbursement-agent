@@ -394,22 +394,27 @@ export function createReimbursementAgent(): Agent {
       const mdPath = path.join(outputDir, '填报指南对照表.md');
       docGenerator.generateMarkdownGuide(summary, warnings, mdPath, userName);
 
-      const hasDowngrade = summary.uiCards.some((c: any) => c.remarks.includes('降级'));
+      const declarationPaths: string[] = [];
+      const hasDowngrade = summary.uiCards.some((c: any) => c.remarks?.includes('降级'));
       if (hasDowngrade) {
+        const p = path.join(outputDir, '自愿降级二等座差额声明书.txt');
         docGenerator.writeDeclarationFile('DOWNGRADE', {
           name: userName,
           dispatchId: summary.dispatchId,
           date: new Date().toLocaleDateString()
-        }, path.join(outputDir, '自愿降级二等座差额声明书.txt'));
+        }, p);
+        declarationPaths.push(p);
       }
 
-      const hasLoopBreak = summary.uiCards.some((c: any) => c.remarks.includes('连转'));
+      const hasLoopBreak = summary.uiCards.some((c: any) => c.remarks?.includes('连转'));
       if (hasLoopBreak) {
+        const p = path.join(outputDir, '多项目连转派遣差旅合规声明书.txt');
         docGenerator.writeDeclarationFile('LOOP_BREAK', {
           name: userName,
           dispatchId: summary.dispatchId,
           date: new Date().toLocaleDateString()
-        }, path.join(outputDir, '多项目连转派遣差旅合规声明书.txt'));
+        }, p);
+        declarationPaths.push(p);
       }
 
       let pdfLayoutPath = '';
@@ -430,7 +435,8 @@ export function createReimbursementAgent(): Agent {
         ],
         details: {
           guideCardPath: mdPath,
-          pdfLayoutPath: pdfLayoutPath || '未生成'
+          pdfLayoutPath: pdfLayoutPath || '未生成',
+          declarationPaths
         }
       };
       } catch (err: any) {

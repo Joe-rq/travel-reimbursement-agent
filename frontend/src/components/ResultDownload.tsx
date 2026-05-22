@@ -2,14 +2,19 @@ interface Props {
   data: {
     guideCardPath?: string
     pdfLayoutPath?: string
+    declarationPaths?: string[]
   }
+}
+
+function toDownloadUrl(filePath: string) {
+  return `/api/download?path=${encodeURIComponent(filePath)}`
 }
 
 export function ResultDownload({ data }: Props) {
   const hasGuide = data.guideCardPath && data.guideCardPath !== '未生成'
   const hasPdf = data.pdfLayoutPath && data.pdfLayoutPath !== '未生成'
 
-  if (!hasGuide && !hasPdf) {
+  if (!hasGuide && !hasPdf && !data.declarationPaths?.length) {
     return null
   }
 
@@ -23,7 +28,7 @@ export function ResultDownload({ data }: Props) {
           <DownloadButton
             label="填报指南对照表"
             sublabel=".md"
-            path={data.guideCardPath!}
+            path={toDownloadUrl(data.guideCardPath!)}
             icon="📝"
           />
         )}
@@ -31,22 +36,19 @@ export function ResultDownload({ data }: Props) {
           <DownloadButton
             label="A4 拼接发票 PDF"
             sublabel=".pdf"
-            path={data.pdfLayoutPath!}
+            path={toDownloadUrl(data.pdfLayoutPath!)}
             icon="📄"
           />
         )}
-        <DownloadButton
-          label="自愿降级二等座差额声明书"
-          sublabel=".txt"
-          path="/api/download/declaration-downgrade"
-          icon="✍️"
-        />
-        <DownloadButton
-          label="多项目连转派遣差旅合规声明书"
-          sublabel=".txt"
-          path="/api/download/declaration-loop"
-          icon="✍️"
-        />
+        {data.declarationPaths?.map((p) => (
+          <DownloadButton
+            key={p}
+            label={p.includes('降级') ? '自愿降级二等座差额声明书' : '多项目连转派遣差旅合规声明书'}
+            sublabel=".txt"
+            path={toDownloadUrl(p)}
+            icon="✍️"
+          />
+        ))}
       </div>
     </div>
   )
