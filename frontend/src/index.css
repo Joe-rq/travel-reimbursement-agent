@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+/* Professional Design System Tokens */
+:root {
+  --bg: #f5f8ff;
+  --surface: #ffffff;
+  --surface-warm: #eaf1ff;
+  --fg: #101828;
+  --fg-2: #344054;
+  --muted: #667085;
+  --meta: #2563eb;
+  --border: #d7e0ef;
+  --border-soft: #edf2f8;
+  --accent: #2563eb;
+  --accent-on: #ffffff;
+  --accent-hover: color-mix(in oklab, var(--accent), black 8%);
+  --accent-active: color-mix(in oklab, var(--accent), black 14%);
+  --success: #16a34a;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --font-display: Inter, system-ui, sans-serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 36px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 0 20px 52px rgba(16, 24, 40, 0.11);
+  --focus-ring: 0 0 0 4px rgba(37, 99, 235, 0.22);
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Dark mode support */
+[data-theme="dark"] {
+  --bg: #0c111d;
+  --surface: #1f2937;
+  --surface-warm: #182033;
+  --fg: #f3f4f6;
+  --fg-2: #d1d5db;
+  --muted: #9ca3af;
+  --border: #374151;
+  --border-soft: #1f2937;
+  --accent: #3b82f6;
+  --accent-on: #ffffff;
+  --elev-raised: 0 20px 52px rgba(0, 0, 0, 0.35);
+}
+
+/* Base styles */
+html {
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.52;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* Markdown content */
+.prose-block p { margin: 0.5em 0; }
+.prose-block p:first-child { margin-top: 0; }
+.prose-block p:last-child { margin-bottom: 0; }
+.prose-block ul { list-style: disc; padding-left: 1.2em; margin: 0.5em 0; }
+.prose-block ol { list-style: decimal; padding-left: 1.2em; margin: 0.5em 0; }
+.prose-block code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.3em;
+  background: var(--surface-warm);
+  border-radius: 4px;
+}
+.prose-block pre {
+  background: var(--surface-warm);
+  padding: 0.75em 1em;
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+.prose-block pre code { padding: 0; background: none; }
+
+/* Tool card animations */
+@keyframes pulse-border {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.tool-running {
+  animation: pulse-border 2s ease-in-out infinite;
+}
+
+/* Entry animations */
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in-up {
+  animation: fade-in-up 0.3s var(--ease-standard) forwards;
+}
