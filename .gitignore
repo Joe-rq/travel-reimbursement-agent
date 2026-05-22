@@ -11,6 +11,9 @@ frontend/node_modules/
 # Playwright MCP temp files
 .playwright-mcp/
 
+# Session persistence
+.sessions/
+
 # Temporary files
 out*.html
 out*.txt

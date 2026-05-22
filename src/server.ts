@@ -1,5 +1,6 @@
 import { createServer, IncomingMessage, ServerResponse } from 'http'
 import { createReimbursementAgent } from './agent.js'
+import { saveSession, loadSession } from './session-store.js'
 import dotenv from 'dotenv'
 import fs from 'fs'
 import path from 'path'
@@ -25,7 +26,12 @@ function ensureUploadDir() {
 function getOrCreateSession(sessionId: string): Session {
   let session = sessions.get(sessionId)
   if (!session) {
-    session = { agent: createReimbursementAgent(), createdAt: Date.now() }
+    const agent = createReimbursementAgent()
+    const saved = loadSession(sessionId)
+    if (saved) {
+      agent.state.messages = saved
+    }
+    session = { agent, createdAt: Date.now() }
     sessions.set(sessionId, session)
   }
   return session
@@ -216,6 +222,7 @@ function handleSSEStream(req: IncomingMessage, res: ServerResponse) {
         break
 
       case 'agent_end':
+        saveSession(sessionId, agent.state.messages)
         send('message', { type: 'agent_end', timestamp: Date.now() })
         break
     }
