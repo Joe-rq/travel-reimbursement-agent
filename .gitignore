@@ -3,3 +3,18 @@ node_modules/
 __pycache__/
 engines/invoice-processor/.venv/
 logs/
+
+# Frontend build artifacts
+frontend/dist/
+frontend/node_modules/
+
+# Playwright MCP temp files
+.playwright-mcp/
+
+# Temporary files
+out*.html
+out*.txt
+test*.txt
+test*.html
+[wxyz].html
+[wxyz].txt
