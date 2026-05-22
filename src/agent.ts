@@ -1,5 +1,5 @@
 import { Agent, AgentTool, AgentToolResult, AfterToolCallContext } from '@mariozechner/pi-agent-core';
-import { Type, Model } from '@mariozechner/pi-ai';
+import { Type } from '@mariozechner/pi-ai';
 import { FileScanner } from './tools/fileScanner.js';
 import { PyBridge } from './tools/pyBridge.js';
 import { InvoiceOcr } from './tools/invoiceOcr.js';
@@ -7,6 +7,8 @@ import { TimelineSolver } from './tools/timelineSolver.js';
 import { ComplianceAuditor } from './tools/complianceAuditor.js';
 import { AiVisionScanner } from './tools/aiVisionScanner.js';
 import { DocGenerator } from './tools/docGenerator.js';
+import { ToolError, classifyError, summarizeErrors } from './tools/errorHandler.js';
+import { deepseekModel, visionModel } from './models/llm.js';
 import { TripRecord, ReimbursementSummary, SystemUIInputCard, VirtualTrip } from './models/travel.js';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -48,53 +50,6 @@ const auditor = new ComplianceAuditor();
 const visionScanner = new AiVisionScanner();
 const docGenerator = new DocGenerator();
 
-// --- Structured Error Types (Factor 9: Error Compaction) ---
-
-interface ToolError {
-  file: string;
-  errorType: 'rate_limit' | 'file_not_found' | 'parse_error' | 'api_error';
-  retryable: boolean;
-  message: string;
-}
-
-function classifyError(file: string, error: any): ToolError {
-  const msg = error?.message || String(error);
-  if (/429|rate|Too Many/i.test(msg)) {
-    return { file, errorType: 'rate_limit', retryable: true, message: msg };
-  }
-  if (/文件不存在|ENOENT/i.test(msg)) {
-    return { file, errorType: 'file_not_found', retryable: false, message: msg };
-  }
-  if (/JSON|解析/i.test(msg)) {
-    return { file, errorType: 'parse_error', retryable: false, message: msg };
-  }
-  return { file, errorType: 'api_error', retryable: false, message: msg };
-}
-
-function summarizeErrors(errors: ToolError[], totalFiles: number, successCount: number): string {
-  if (errors.length === 0) {
-    return `✅ 发票明细解析完成！成功从 ${totalFiles} 个文件中提取出 ${successCount} 条行程明细记录。`;
-  }
-
-  const grouped = new Map<string, ToolError[]>();
-  for (const e of errors) {
-    const list = grouped.get(e.errorType) || [];
-    list.push(e);
-    grouped.set(e.errorType, list);
-  }
-
-  const typeLines = [...grouped.entries()].map(([type, list]) => {
-    const hint = list[0].retryable ? '可重试' : '不可重试';
-    return `- ${type}: ${list.length} 个（${hint}）`;
-  }).join('\n');
-
-  const advice = errors.some(e => e.retryable)
-    ? '处理建议: 先用成功的记录继续时间线校准和合规审计，可重试的文件可在流程结束后重跑。'
-    : '处理建议: 请检查失败文件，修正后重新提交。';
-
-  return `⚠️ 部分文件解析失败 (${errors.length}/${totalFiles})\n${typeLines}\n已成功提取 ${successCount} 条记录。\n\n${advice}`;
-}
-
 // --- Session State ---
 
 interface SessionState {
@@ -122,63 +77,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): 
   });
 }
 
-// Custom OpenAI-compatible model object configured for DeepSeek V4 Flash
-const deepseekModel: Model<"openai-completions"> = {
-  id: 'deepseek-v4-flash',
-  name: 'DeepSeek V4 Flash',
-  api: 'openai-completions',
-  provider: 'openai',
-  baseUrl: 'https://api.deepseek.com',
-  reasoning: false,
-  input: ['text'],
-  cost: {
-    input: 0.14,
-    output: 0.28,
-    cacheRead: 0.028,
-    cacheWrite: 0
-  },
-  contextWindow: 1000000,
-  maxTokens: 384000,
-  compat: {
-    supportsStore: false,
-    supportsDeveloperRole: false,
-    supportsReasoningEffort: false,
-    supportsUsageInStreaming: true,
-    maxTokensField: 'max_tokens',
-    requiresToolResultName: false,
-    requiresAssistantAfterToolResult: false,
-    requiresThinkingAsText: false,
-    thinkingFormat: 'openai',
-    supportsStrictMode: true
-  }
-};
-
-// Vision model for invoice OCR (ZhipuAI GLM via OpenAI-compatible API)
-const visionModel: Model<"openai-completions"> = {
-  id: process.env.ZHIPU_VISION_MODEL || 'glm-4.6v-flash',
-  name: 'ZhipuAI GLM-4.6V Flash',
-  api: 'openai-completions',
-  provider: 'zai',
-  baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-  reasoning: false,
-  input: ['text', 'image'],
-  cost: { input: 0.01, output: 0.01, cacheRead: 0, cacheWrite: 0 },
-  contextWindow: 8192,
-  maxTokens: 4096,
-  compat: {
-    supportsStore: false,
-    supportsDeveloperRole: false,
-    supportsReasoningEffort: false,
-    supportsUsageInStreaming: false,
-    maxTokensField: 'max_tokens',
-    requiresToolResultName: false,
-    requiresAssistantAfterToolResult: false,
-    requiresThinkingAsText: false,
-    thinkingFormat: 'openai',
-    supportsStrictMode: false,
-  }
-};
-
 const invoiceOcr = new InvoiceOcr(visionModel, pyBridge);
 
 /**
@@ -200,7 +98,7 @@ export function createReimbursementAgent(): Agent {
 
   const scanInboxTool: AgentTool = {
     name: 'scanInbox',
-    description: '扫描特定派遣目录中的发票文件和截图证明，检测并报告重复文件（MD5哈希相同）以及开票日期错位等潜在问题。',
+    description: '扫描用户已在办公系统中建好的派遣目录，收集发票PDF和审批截图，MD5去重并检测日期错位。前置条件：用户已建好行程/派遣并提供了目录路径、单号和日期范围。结果自动存入会话状态，供 extractInvoices 消费。',
     label: '📂 文件扫描审计',
     parameters: Type.Object({
       dispatchDirs: Type.Array(Type.Object({
@@ -254,7 +152,7 @@ export function createReimbursementAgent(): Agent {
 
   const extractInvoicesTool: AgentTool = {
     name: 'extractInvoices',
-    description: '使用 AI 视觉模型解析发票 PDF，支持铁路客票、网约车行程单、酒店发票等多种类型，提取实际的乘车/出差明细信息。',
+    description: 'AI视觉模型解析发票PDF，提取行程明细(TripRecord[])。前置条件：依赖 scanInbox 返回的文件路径，未扫描直接调用会缺少输入。部分失败时仍可继续后续步骤，结果自动存入会话状态。',
     label: '🔍 发票 OCR 解析',
     parameters: Type.Object({
       pdfPaths: Type.Array(Type.String({ description: '发票或行程单 PDF 绝对路径' }))
@@ -305,7 +203,7 @@ export function createReimbursementAgent(): Agent {
 
   const solveTimelineTool: AgentTool = {
     name: 'solveTimeline',
-    description: '执行时间线双向校准，融合你的口头时间跟车票票面时间。针对连转出差产生的未闭环，智能生成虚拟行程（金额0，数量0），生成 Screenshot 1 映射的行程卡片。',
+    description: '双向校准口头时间与票面时间，生成虚拟行程闭环和UI录入卡片(SystemUIInputCard[])。前置条件：依赖 extractInvoices 的 OCR 记录和用户口述行程。无记录时调用会失败。',
     label: '🗓️ 行程时序校准',
     parameters: Type.Object({
       dispatchId: Type.String({ description: '当前派遣单号' }),
@@ -366,7 +264,7 @@ export function createReimbursementAgent(): Agent {
 
   const auditComplianceTool: AgentTool = {
     name: 'auditCompliance',
-    description: '依据15条企业硬性报销规范，对所有提取的发票进行合规分析，自动核算一等座降级票款二等座差额、检查酒店日期对账，并输出审计报告。',
+    description: '依据15条企业硬规审计合规性(降级差额、酒店对账等)，输出AuditIssue[]。前置条件：依赖 extractInvoices 的 TripRecord 列表和派遣上下文(日期、城市)。可与 solveTimeline 并行调用。',
     label: '⚖️ 报销合规审计',
     parameters: Type.Object({
       dispatchId: Type.String(),
@@ -403,7 +301,7 @@ export function createReimbursementAgent(): Agent {
 
   const processScreenshotsTool: AgentTool = {
     name: 'processScreenshots',
-    description: '使用多模态 AI 视觉引擎自动读取微信/邮件审批截图中的文字，验证主管的态度（是否包含同意等合规词），获取报销单号，自动将其重命名并挂载到输出目录。',
+    description: 'AI视觉识别微信/邮件审批截图中的主管"同意"回复，提取报销单号，自动重命名归档到输出目录。不依赖发票处理流程，可在获得输出目录后独立调用。',
     label: '👁️ 审批截图视觉分类',
     parameters: Type.Object({
       screenshotPaths: Type.Array(Type.String({ description: '截图绝对路径列表' })),
@@ -449,7 +347,7 @@ export function createReimbursementAgent(): Agent {
 
   const generateDeliverablesTool: AgentTool = {
     name: 'generateDeliverables',
-    description: '自动在输出目录生成"一键填报对照表.md"对照卡片、打印用A4拼接发票PDF、以及需要签字手签的差额或连转合规免责PDF/说明书。',
+    description: '生成填报对照表.md、签字声明和A4拼接PDF。前置条件：依赖 solveTimeline 的 uiCards 和 auditCompliance 的 issues。过早调用会生成不完整的成果包。',
     label: '📦 成果包输出生成',
     parameters: Type.Object({
       summary: Type.Any({ description: 'ReimbursementSummary 汇总数据' }),
@@ -536,7 +434,7 @@ export function createReimbursementAgent(): Agent {
 
   const resetSessionTool: AgentTool = {
     name: 'resetSession',
-    description: '重置会话状态，清空所有已扫描的文件、OCR 记录、时间线和审计结果。用于开始新的报销任务。',
+    description: '清空全部会话状态(扫描文件、OCR记录、时间线、审计结果)，用于开始新报销任务。仅在完成当前任务或需完全重新开始时调用。调用后当前流程所有中间数据将丢失。',
     label: '🔄 重置会话',
     parameters: Type.Object({}),
     execute: async (): Promise<AgentToolResult<any>> => {
