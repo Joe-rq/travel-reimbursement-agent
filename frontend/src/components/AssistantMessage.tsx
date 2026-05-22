@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import type { ChatMessage } from '../types'
 import { ToolCard } from './ToolCard'
 import { StatusPill } from './StatusPill'
@@ -56,8 +58,8 @@ export function AssistantMessage({ message, streaming, isLast }: Props) {
         {/* Content */}
         {message.content && (
           <div className="pl-8">
-            <div className="prose-block text-sm text-[var(--fg)] leading-relaxed">
-              {renderContent(message.content)}
+            <div className="prose-block text-sm text-[var(--fg)] leading-relaxed [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:mt-3 [&_h1]:mb-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_code]:bg-[var(--surface-warm)] [&_code]:px-1 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:text-[var(--accent)] [&_pre]:bg-[var(--surface-warm)] [&_pre]:p-3 [&_pre]:rounded-lg [&_pre]:overflow-x-auto [&_strong]:font-semibold">
+              <Markdown remarkPlugins={[remarkGfm]}>{message.content}</Markdown>
             </div>
           </div>
         )}
@@ -113,26 +115,6 @@ export function AssistantMessage({ message, streaming, isLast }: Props) {
       </div>
     </div>
   )
-}
-
-function renderContent(content: string) {
-  // Simple markdown-like rendering
-  const lines = content.split('\n')
-  return lines.map((line, i) => {
-    if (line.startsWith('## ')) {
-      return <h2 key={i} className="text-base font-semibold mt-3 mb-1">{line.slice(3)}</h2>
-    }
-    if (line.startsWith('- ')) {
-      return <li key={i} className="ml-4">{line.slice(2)}</li>
-    }
-    if (line.startsWith('**') && line.endsWith('**')) {
-      return <p key={i} className="font-semibold">{line.slice(2, -2)}</p>
-    }
-    if (line.trim() === '') {
-      return <div key={i} className="h-2" />
-    }
-    return <p key={i}>{line}</p>
-  })
 }
 
 function renderToolResult(tool: any) {

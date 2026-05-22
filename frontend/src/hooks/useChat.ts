@@ -51,13 +51,7 @@ export function useChat(apiUrl: string): UseChatReturn {
     setStreaming(false)
     setError(null)
     const id = generateId()
-    const conv: Conversation = {
-      id,
-      title: '新对话',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      messages: [],
-    }
+    const conv: Conversation = { id, title: '新对话', createdAt: Date.now(), updatedAt: Date.now(), messages: [] }
     setConversations((prev) => {
       const next = [conv, ...prev]
       persist(next, id)
@@ -66,31 +60,25 @@ export function useChat(apiUrl: string): UseChatReturn {
     setCurrentId(id)
   }, [closeConnection])
 
-  const switchConversation = useCallback(
-    (id: string) => {
-      closeConnection()
-      setStreaming(false)
-      setError(null)
-      setCurrentId(id)
-      saveCurrentId(id)
-    },
-    [closeConnection]
-  )
+  const switchConversation = useCallback((id: string) => {
+    closeConnection()
+    setStreaming(false)
+    setError(null)
+    setCurrentId(id)
+    saveCurrentId(id)
+  }, [closeConnection])
 
-  const deleteConversation = useCallback(
-    (id: string) => {
-      setConversations((prev) => {
-        const next = prev.filter((c) => c.id !== id)
-        persist(next, currentId === id ? null : currentId)
-        return next
-      })
-      if (currentId === id) {
-        setCurrentId(null)
-        saveCurrentId(null)
-      }
-    },
-    [currentId]
-  )
+  const deleteConversation = useCallback((id: string) => {
+    setConversations((prev) => {
+      const next = prev.filter((c) => c.id !== id)
+      persist(next, currentId === id ? null : currentId)
+      return next
+    })
+    if (currentId === id) {
+      setCurrentId(null)
+      saveCurrentId(null)
+    }
+  }, [currentId])
 
   const renameConversation = useCallback((id: string, title: string) => {
     setConversations((prev) => {
@@ -100,230 +88,179 @@ export function useChat(apiUrl: string): UseChatReturn {
     })
   }, [])
 
-  const sendMessage = useCallback(
-    (text: string, files?: File[]) => {
-      if (!text.trim() && (!files || files.length === 0)) return
+  const sendMessage = useCallback((text: string, files?: File[]) => {
+    if (!text.trim() && (!files || files.length === 0)) return
 
-      abortRef.current = false
-      setError(null)
+    abortRef.current = false
+    setError(null)
+    closeConnection()
 
-      // Ensure we have a conversation
-      let convId = currentId
-      if (!convId) {
-        convId = generateId()
-        const conv: Conversation = {
-          id: convId,
-          title: generateTitle(text),
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          messages: [],
-        }
-        setConversations((prev) => {
-          const next = [conv, ...prev]
-          persist(next, convId!)
-          return next
-        })
-        setCurrentId(convId)
+    let convId = currentId
+    if (!convId) {
+      convId = generateId()
+      const conv: Conversation = {
+        id: convId,
+        title: generateTitle(text),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        messages: [],
       }
-
-      const userMsg: ChatMessage = {
-        id: generateId(),
-        role: 'user',
-        content: text,
-        timestamp: Date.now(),
-        attachments: files?.map((f) => ({
-          id: generateId(),
-          name: f.name,
-          size: f.size,
-          type: f.type,
-        })),
-      }
-
-      // Add user message
       setConversations((prev) => {
-        const next = updateConversation(prev, convId!, (c) => ({
-          ...c,
-          messages: [...c.messages, userMsg],
-          updatedAt: Date.now(),
-          title: c.title === '新对话' ? generateTitle(text) : c.title,
-        }))
+        const next = [conv, ...prev]
         persist(next, convId!)
         return next
       })
+      setCurrentId(convId)
+    }
 
-      setStreaming(true)
+    const userMsg: ChatMessage = {
+      id: generateId(),
+      role: 'user',
+      content: text,
+      timestamp: Date.now(),
+      attachments: files?.map((f) => ({ id: generateId(), name: f.name, size: f.size, type: f.type })),
+    }
 
-      const sessionId = convId
-      const url = new URL(apiUrl, window.location.origin)
-      url.searchParams.set('sessionId', sessionId)
+    const capturedConvId = convId
 
-      const uploadFiles = async (): Promise<string[]> => {
-        if (!files || files.length === 0) return []
-        const uploaded: string[] = []
-        for (const file of files) {
-          const formData = new FormData()
-          formData.append('file', file)
-          const resp = await fetch('/api/upload', { method: 'POST', body: formData })
-          if (!resp.ok) throw new Error(`上传失败: ${file.name}`)
-          const data = await resp.json()
-          uploaded.push(data.fileId)
+    setConversations((prev) => {
+      const next = updateConversation(prev, capturedConvId, (c) => ({
+        ...c,
+        messages: [...c.messages, userMsg],
+        updatedAt: Date.now(),
+        title: c.title === '新对话' ? generateTitle(text) : c.title,
+      }))
+      persist(next, capturedConvId)
+      return next
+    })
+
+    setStreaming(true)
+
+    // Build SSE URL
+    const sseUrl = new URL(apiUrl, window.location.origin)
+    sseUrl.searchParams.set('sessionId', capturedConvId)
+
+    // SSE event handler state
+    let currentAssistantId: string | null = null
+    const toolCallsMap = new Map<string, ToolCall>()
+
+    // --- Helper: update conversation in state + localStorage ---
+    function updateConvs(updater: (c: Conversation) => Conversation) {
+      setConversations((prev) => {
+        const next = updateConversation(prev, capturedConvId, updater)
+        persist(next, capturedConvId)
+        return next
+      })
+    }
+
+    // --- SSE event handler ---
+    function onSSEEvent(data: any) {
+      switch (data.type) {
+        case 'agent_start': {
+          currentAssistantId = generateId()
+          const msg: ChatMessage = { id: currentAssistantId, role: 'assistant', content: '', timestamp: Date.now(), toolCalls: [] }
+          updateConvs((c) => ({ ...c, messages: [...c.messages, msg], updatedAt: Date.now() }))
+          break
         }
-        return uploaded
-      }
-
-      const activeConvId = convId
-
-      uploadFiles()
-        .then((fileIds) =>
-          fetch('/api/chat/send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId, message: text, files: fileIds }),
-          })
-        )
-        .then((resp) => {
-          if (!resp.ok) throw new Error('发送消息失败')
-
-          const es = new EventSource(url.toString())
-          eventSourceRef.current = es
-          let currentAssistantId: string | null = null
-          const toolCallsMap = new Map<string, ToolCall>()
-
-          es.addEventListener('message', (event) => {
-            if (abortRef.current) {
-              es.close()
-              return
-            }
-            try {
-              const data = JSON.parse(event.data)
-              handleEvent(data)
-            } catch {
-              // Ignore parse errors
-            }
-          })
-
-          es.onerror = () => {
-            es.close()
-            setStreaming(false)
+        case 'text_delta': {
+          if (!currentAssistantId) {
+            currentAssistantId = generateId()
+            const msg: ChatMessage = { id: currentAssistantId, role: 'assistant', content: '', timestamp: Date.now(), toolCalls: [] }
+            updateConvs((c) => ({ ...c, messages: [...c.messages, msg], updatedAt: Date.now() }))
           }
-
-          function handleEvent(data: any) {
-            switch (data.type) {
-              case 'agent_start': {
-                currentAssistantId = generateId()
-                const assistantMsg: ChatMessage = {
-                  id: currentAssistantId,
-                  role: 'assistant',
-                  content: '',
-                  timestamp: Date.now(),
-                  toolCalls: [],
-                }
-                setConversations((prev) => {
-                  const next = updateConversation(prev, activeConvId, (c) => ({
-                    ...c,
-                    messages: [...c.messages, assistantMsg],
-                    updatedAt: Date.now(),
-                  }))
-                  persist(next, activeConvId)
-                  return next
-                })
-                break
-              }
-
-              case 'text_delta': {
-                if (!currentAssistantId) return
-                const aid = currentAssistantId
-                setConversations((prev) => {
-                  const next = updateConversation(prev, activeConvId, (c) => ({
-                    ...c,
-                    messages: c.messages.map((msg) => {
-                      if (msg.id !== aid) return msg
-                      return { ...msg, content: msg.content + (data.delta || '') }
-                    }),
-                    updatedAt: Date.now(),
-                  }))
-                  persist(next, activeConvId)
-                  return next
-                })
-                break
-              }
-
-              case 'tool_start': {
-                if (!currentAssistantId) return
-                const toolCall: ToolCall = {
-                  id: data.toolCallId || generateId(),
-                  name: data.toolName || '',
-                  label: TOOL_LABELS[data.toolName || ''] || data.toolName || '工具调用',
-                  status: 'running',
-                  startedAt: Date.now(),
-                }
-                toolCallsMap.set(toolCall.id, toolCall)
-                const aid = currentAssistantId
-                setConversations((prev) => {
-                  const next = updateConversation(prev, activeConvId, (c) => ({
-                    ...c,
-                    messages: c.messages.map((msg) => {
-                      if (msg.id !== aid) return msg
-                      return { ...msg, toolCalls: [...(msg.toolCalls || []), toolCall] }
-                    }),
-                    updatedAt: Date.now(),
-                  }))
-                  persist(next, activeConvId)
-                  return next
-                })
-                break
-              }
-
-              case 'tool_end': {
-                const toolId = data.toolCallId
-                if (!toolId) return
-                const existing = toolCallsMap.get(toolId)
-                if (!existing) return
-                const updated: ToolCall = {
-                  ...existing,
-                  status: data.isError ? 'error' : 'success',
-                  endedAt: Date.now(),
-                  details: data.result?.details,
-                }
-                toolCallsMap.set(toolId, updated)
-                const aid = currentAssistantId
-                setConversations((prev) => {
-                  const next = updateConversation(prev, activeConvId, (c) => ({
-                    ...c,
-                    messages: c.messages.map((msg) => {
-                      if (msg.id !== aid) return msg
-                      return {
-                        ...msg,
-                        toolCalls: (msg.toolCalls || []).map((tc) =>
-                          tc.id === toolId ? updated : tc
-                        ),
-                      }
-                    }),
-                    updatedAt: Date.now(),
-                  }))
-                  persist(next, activeConvId)
-                  return next
-                })
-                break
-              }
-
-              case 'agent_end':
-              case 'error': {
-                es.close()
-                setStreaming(false)
-                if (data.type === 'error') setError(data.message || '发生错误')
-                break
-              }
-            }
+          const aid = currentAssistantId
+          updateConvs((c) => ({
+            ...c,
+            messages: c.messages.map((m) => m.id === aid ? { ...m, content: m.content + (data.delta || '') } : m),
+            updatedAt: Date.now(),
+          }))
+          break
+        }
+        case 'tool_start': {
+          if (!currentAssistantId) {
+            currentAssistantId = generateId()
+            const msg: ChatMessage = { id: currentAssistantId, role: 'assistant', content: '', timestamp: Date.now(), toolCalls: [] }
+            updateConvs((c) => ({ ...c, messages: [...c.messages, msg], updatedAt: Date.now() }))
           }
-        })
-        .catch((err) => {
-          setError(err instanceof Error ? err.message : '未知错误')
+          const tc: ToolCall = {
+            id: data.toolCallId || generateId(),
+            name: data.toolName || '',
+            label: TOOL_LABELS[data.toolName || ''] || data.toolName || '工具调用',
+            status: 'running',
+            startedAt: Date.now(),
+          }
+          toolCallsMap.set(tc.id, tc)
+          const aid = currentAssistantId
+          updateConvs((c) => ({
+            ...c,
+            messages: c.messages.map((m) => m.id === aid ? { ...m, toolCalls: [...(m.toolCalls || []), tc] } : m),
+            updatedAt: Date.now(),
+          }))
+          break
+        }
+        case 'tool_end': {
+          const tid = data.toolCallId
+          if (!tid) return
+          const existing = toolCallsMap.get(tid)
+          if (!existing) return
+          const updated: ToolCall = { ...existing, status: data.isError ? 'error' : 'success', endedAt: Date.now(), details: data.result?.details }
+          toolCallsMap.set(tid, updated)
+          const aid = currentAssistantId
+          updateConvs((c) => ({
+            ...c,
+            messages: c.messages.map((m) => m.id === aid ? { ...m, toolCalls: (m.toolCalls || []).map((t) => t.id === tid ? updated : t) } : m),
+            updatedAt: Date.now(),
+          }))
+          break
+        }
+        case 'agent_end':
+        case 'error': {
+          closeConnection()
           setStreaming(false)
-        })
-    },
-    [apiUrl, currentId]
-  )
+          if (data.type === 'error') setError(data.message || '发生错误')
+          break
+        }
+      }
+    }
+
+    // 1. Open SSE connection
+    const es = new EventSource(sseUrl.toString())
+    eventSourceRef.current = es
+
+    es.addEventListener('message', (ev: MessageEvent) => {
+      if (abortRef.current) { es.close(); return }
+      try {
+        const data = JSON.parse(ev.data)
+        onSSEEvent(data)
+      } catch { /* ignore */ }
+    })
+
+    es.onerror = () => { es.close(); setStreaming(false) }
+
+    // 2. Upload files then send message
+    const doUpload = async (): Promise<string[]> => {
+      if (!files || files.length === 0) return []
+      const ids: string[] = []
+      for (const file of files) {
+        const fd = new FormData()
+        fd.append('file', file)
+        const resp = await fetch('/api/upload', { method: 'POST', body: fd })
+        if (!resp.ok) throw new Error('上传失败: ' + file.name)
+        const d = await resp.json()
+        ids.push(d.fileId)
+      }
+      return ids
+    }
+
+    doUpload()
+      .then((fileIds) => fetch('/api/chat/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: capturedConvId, message: text, files: fileIds }),
+      }))
+      .then((resp) => { if (!resp.ok) throw new Error('发送消息失败') })
+      .catch((err) => { setError(err instanceof Error ? err.message : '未知错误'); setStreaming(false) })
+  }, [apiUrl, currentId, closeConnection])
 
   const stopGeneration = useCallback(() => {
     abortRef.current = true
