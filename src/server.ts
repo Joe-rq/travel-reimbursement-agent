@@ -180,7 +180,7 @@ function handleSSEStream(req: IncomingMessage, res: ServerResponse) {
         break
 
       case 'tool_execution_start':
-        toolTimings.set(event.toolCallId, Date.now())
+        toolTimings.set(event.toolCallId, performance.now())
         send('message', {
           type: 'tool_start',
           toolCallId: event.toolCallId,
@@ -191,7 +191,7 @@ function handleSSEStream(req: IncomingMessage, res: ServerResponse) {
 
       case 'tool_execution_end': {
         const startedAt = toolTimings.get(event.toolCallId)
-        const duration = startedAt ? Date.now() - startedAt : undefined
+        const duration = startedAt ? Math.round(performance.now() - startedAt) : undefined
         toolTimings.delete(event.toolCallId)
         send('message', {
           type: 'tool_end',

@@ -203,7 +203,7 @@ export function useChat(apiUrl: string): UseChatReturn {
           if (!tid) return
           const existing = toolCallsMap.get(tid)
           if (!existing) return
-          const updated: ToolCall = { ...existing, status: data.isError ? 'error' : 'success', endedAt: Date.now(), details: data.result?.details }
+          const updated: ToolCall = { ...existing, status: data.isError ? 'error' : 'success', endedAt: Date.now(), durationMs: data.duration_ms, details: data.result?.details }
           toolCallsMap.set(tid, updated)
           const aid = currentAssistantId
           updateConvs((c) => ({

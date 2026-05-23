@@ -15,7 +15,7 @@ const STATUS_CONFIG = {
 
 export function ToolCard({ tool, expanded, onToggle }: Props) {
   const config = STATUS_CONFIG[tool.status]
-  const duration = tool.endedAt ? tool.endedAt - tool.startedAt : null
+  const duration = tool.durationMs ?? (tool.endedAt ? tool.endedAt - tool.startedAt : null)
 
   return (
     <div

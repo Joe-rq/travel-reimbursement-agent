@@ -16,6 +16,7 @@ export interface ToolCall {
   status: ToolStatus
   startedAt: number
   endedAt?: number
+  durationMs?: number
   details?: any
 }
 
