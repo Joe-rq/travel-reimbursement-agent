@@ -99,9 +99,21 @@ sequenceDiagram
 
 ---
 
-## 3. 技术架构与选型
+## 3. 系统架构
 
-### 3.1 混合双打工程方案 (Hybrid Tech Stack)
+完整的分层架构图、数据流与工具调用链详见 [`architecture.md`](architecture.md)。
+
+核心架构特征：
+- **三层架构**: 用户交互层 (CLI/Web) → Agent 核心层 (pi-agent-core + 6 Tools) → 执行引擎层 (Python .venv)
+- **跨进程桥接**: TS Agent 通过 `child_process.exec` 调用 Python 引擎，路径由 `PYTHON_PATH` / `INVOICE_PROCESSOR_SRC` 配置
+- **双模态 LLM**: DeepSeek V4 Flash (主推理) + ZhipuAI GLM-4.6V Flash (AI Vision 截图识别)
+- **状态持久化**: Session Store 以 JSON 文件保存跨轮次状态
+
+---
+
+## 4. 技术架构与选型
+
+### 4.1 混合双打工程方案 (Hybrid Tech Stack)
 
 1. **智能体外壳与多轮对话 (TypeScript)**:
    * **项目目录**: `reimbursement-agent` (独立项目)
@@ -114,7 +126,7 @@ sequenceDiagram
 
 ---
 
-## 4. 交付物标准 (Deliverables)
+## 5. 交付物标准 (Deliverables)
 
 智能体处理完毕后，在输出目录生成：
 1. `{输出目录}/填报指南对照表.md` (包含上述 UI 一对一映射卡片)

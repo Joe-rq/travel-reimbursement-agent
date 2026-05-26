@@ -52,6 +52,17 @@ reimbursement-agent/
 
 ---
 
+## 🏗️ 系统架构
+
+详见 [`docs/architecture.md`](docs/architecture.md)，包含：
+- **分层架构总览图** — 用户层 / 应用层 / 智能层 / 数据层 / 引擎层 / 外部服务
+- **六步闭环工作流** — 从扫描收件箱到产物生成的完整数据流
+- **跨进程桥接设计** — TS Agent ↔ Python 引擎的通信机制
+- **前端架构** — React + Vite + SSE 实时推送
+- **LLM 模型分工** — DeepSeek (推理) + GLM (Vision)
+
+---
+
 ## 🚀 快速启动
 
 ### 1. 安装 TS 开发依赖与本地链接
