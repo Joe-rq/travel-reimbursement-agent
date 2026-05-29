@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "status": "clarifying",
+  "activeEngagement": "active",
+  "prdVersion": 0,
+  "productType": "agent",
+  "templatePack": "agent",
+  "captureMeta": {
+    "problem.problemStatement": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "problem.whyNow": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "problem.evidence": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "users.primaryUsers": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "users.stakeholders": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "goals.successMetrics": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "goals.acceptanceGoals": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "scope.inScope": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    },
+    "scope.outOfScope": {
+      "source": "user-confirmed",
+      "capturedAt": "2026-05-29 17:26:06"
+    }
+  },
+  "projectRoot": "D:\\03resource\\_Projects\\reimbursement-agent",
+  "workspaceRoot": "D:\\03resource\\_Projects\\reimbursement-agent\\.openprd",
+  "createdAt": "2026-05-29 17:15:39",
+  "interviewStartedAt": "2026-05-29 17:18:25",
+  "problemStatement": "差旅报销填报繁琐易错——需要手动匹配发票与派遣、计算降级差额、拼接虚拟行程闭环、逐条审计15条合规规则。本Agent将口述行程+发票文件转化为可直接填报的对照卡片和签字声明。",
+  "whyNow": "手工填报耗时长、易出错，每次报销需30-60分钟，且合规风险高",
+  "evidence": [
+    "待补充"
+  ],
+  "primaryUsers": [
+    "企业出差员工，单人使用"
+  ],
+  "stakeholders": [
+    "报销审批主管（间接受益）"
+  ],
+  "successMetrics": [
+    "从丢入文件到生成填报对照表全程自动化；OCR遗漏率<5%；单次处理从30-60分钟压缩到5分钟内"
+  ],
+  "acceptanceGoals": [
+    "生成完整的填报对照表.md+声明文件+A4拼接PDF"
+  ],
+  "inScope": [
+    "文件去重、OCR解析、时间线校准、合规审计、审批截图归档、成果包生成"
+  ],
+  "outOfScope": [
+    "不对接报销系统API；不处理国际差旅；不做审批流程"
+  ],
+  "lastCapturedAt": "2026-05-29 17:26:06",
+  "previousLatestVersionId": null,
+  "previousLatestVersionDigest": null,
+  "previousActiveWorkUnitId": null
+}

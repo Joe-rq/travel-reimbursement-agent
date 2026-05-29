@@ -21,3 +21,6 @@ test*.txt
 test*.html
 [wxyz].html
 [wxyz].txt
+
+# OpenPRD local preferences
+.openprd/growth/preferences.local.json

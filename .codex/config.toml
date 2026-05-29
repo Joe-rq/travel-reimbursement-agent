@@ -1,0 +1,14 @@
+[features]
+codex_hooks = true
+
+# OPENPRD:CODEX-HOOKS:START
+[[hooks.UserPromptSubmit]]
+hooks = [{ type = "command", command = "node 'D:\\03resource\\_Projects\\reimbursement-agent\\.codex\\hooks\\openprd-hook.mjs' UserPromptSubmit", timeout = 15000 }]
+
+[[hooks.PreToolUse]]
+matcher = "^(apply_patch|Write|Edit)$"
+hooks = [{ type = "command", command = "node 'D:\\03resource\\_Projects\\reimbursement-agent\\.codex\\hooks\\openprd-hook.mjs' PreToolUse", timeout = 15000 }]
+
+[[hooks.Stop]]
+hooks = [{ type = "command", command = "node 'D:\\03resource\\_Projects\\reimbursement-agent\\.codex\\hooks\\openprd-hook.mjs' Stop", timeout = 15000 }]
+# OPENPRD:CODEX-HOOKS:END

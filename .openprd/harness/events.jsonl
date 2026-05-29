@@ -1,0 +1,2 @@
+{"at":"2026-05-29 17:15:37","event":"agent-integration-installed","action":"init","tools":["codex","claude","cursor"],"hookProfile":"lite","managedFileCount":68}
+{"at":"2026-05-29 17:15:37","event":"workspace-registry-updated","registryPath":"C:\\Users\\13516\\.openprd\\registry\\workspaces.jsonl","status":"created","knownTotal":1}

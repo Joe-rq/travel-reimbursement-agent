@@ -1,0 +1,36 @@
+{
+  "UserPromptSubmit": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node 'D:\\03resource\\_Projects\\reimbursement-agent\\.codex\\hooks\\openprd-hook.mjs' UserPromptSubmit",
+          "timeout": 15000
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node 'D:\\03resource\\_Projects\\reimbursement-agent\\.codex\\hooks\\openprd-hook.mjs' PreToolUse",
+          "timeout": 15000
+        }
+      ],
+      "matcher": "^(apply_patch|Write|Edit)$"
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node 'D:\\03resource\\_Projects\\reimbursement-agent\\.codex\\hooks\\openprd-hook.mjs' Stop",
+          "timeout": 15000
+        }
+      ]
+    }
+  ]
+}
