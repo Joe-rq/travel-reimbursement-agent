@@ -1,91 +1,112 @@
-# 差旅发票智能管家 (Reimbursement Agent) 🖨️💼
+# 差旅发票智能管家 (Reimbursement Agent)
 
-基于 `pi-mono` (TS Agent Core) 与 `invoice-processor` (Python 提取引擎) 强强联手打造的差旅与发票整理智能体。
+基于 `pi-agent-core` (TS Agent) 与 `invoice-processor` (Python 引擎) 打造的差旅报销填报准备副驾驶。
 
-专为闭源、无 API 接口的企业报销系统设计，作为一个 **“填报准备副驾驶 (Reimbursement Copilot)”**，自动为你算清每一笔账，做好填报前的完美准备工作。
-
----
-
-## 🌟 核心特色功能
-
-1. **粗粒度口述 ➔ 双向校准精确到分钟 (Bidirectional Calibration)**：
-   * 你只需要对智能体说：“我3月15日出发去厦门出差，27日回成都”。
-   * 智能体通过扫描你的火车票、机票 PDF，自动提取上面的真实乘车时间，反向精准微调口述时间线为 `2026-03-15 08:30`，免去手工核对分钟的痛苦。
-
-2. **多连转派遣单 ➔ 自动分裂与虚拟行程生成**：
-   * 自动识别“厦门出差刚结束直接进场太康”等连续派遣且中途不回工作地成都的逻辑。
-   * 自动在 Form 1 生成一个“前往工作地（虚拟）”行程，在 Form 2 生成“工作地前往项目（虚拟）”行程，自动微调两小时并填充合规备注文案。
-
-3. **15条报销硬规一键审计**：
-   * **机票保险核减**（规则3）
-   * **酒店天数交叉对账**（规则4，发票天数 == 实际天数 == 住宿说明天数）
-   * **市内车费（网约车/出租车）**：无需扣减，完整提取网约车行程明细并合并导出为 Excel 导入文件（规则5）。
-   * **一等座降级**：自动核算二等座差额并生成自愿降级说明（规则8）。
-
-4. **微信审批截图 ➔ AI Vision 自动归档命名**：
-   * 自动扫描 Inbox 中的 `微信图片_*.jpg`，通过 AI Vision 读懂图片内容，如果包含主管对“自驾、拼车、特殊住宿”的“同意”文字，自动将其重命名为标准附件名（如：`主管同意特殊住宿_884804.jpg`）并归档。
+专为闭源、无 API 接口的企业报销系统设计，自动完成 OCR 提取、时间线校准、合规审计、虚拟行程分裂，生成一键填报对照卡片。
 
 ---
 
-## 📁 项目目录结构
+## 核心特色
+
+- **双向校准** — 口述粗略时间，票面精确时间自动覆盖校准
+- **连转虚拟行程** — 多派遣连转自动插入金额为 0 的虚拟往返行程
+- **15 条硬规审计** — 机票保险核减、酒店天数交叉、一等座降级等全自动检查
+- **AI Vision 截图** — 微信审批截图自动识别、重命名并归档
+- **双模式运行** — CLI 交互 + Web UI（React + SSE 实时推送）
+
+---
+
+## 项目结构
 
 ```
 reimbursement-agent/
-├── docs/                       # 文档目录
-│   ├── prd.md                  # 产品需求文档 (PRD)
-│   └── implementation_plan.md  # 详细实施方案
-├── src/
-│   ├── index.ts                # 交互式命令行入口 (CLI)
-│   ├── agent.ts                # pi-agent-core Agent 初始化与设定
-│   ├── models/
-│   │   └── travel.ts           # 差旅、行程、票据数据结构
-│   └── tools/                  # 注入 Agent 的核心 TS 工具集
-│       ├── fileScanner.ts      # 扫描收件箱与派遣单
-│       ├── pyBridge.ts         # 跨进程调用 Python 提取器的桥梁
-│       ├── timelineSolver.ts   # 行程链计算与虚拟行程分裂
-│       ├── complianceAuditor.ts# 报销合规审计逻辑
-│       ├── docGenerator.ts     # 导出指南对照表和手签声明 PDF
-│       └── aiVisionScanner.ts  # AI Vision 识别重命名微信/邮件审批截图
-├── package.json
-└── tsconfig.json
+├── src/                           # TypeScript 后端
+│   ├── index.ts                   # CLI 入口
+│   ├── agent.ts                   # Agent 核心（pi-agent-core + 6 Tools）
+│   ├── server.ts                  # HTTP API 服务器（REST + SSE）
+│   ├── session-store.ts           # 会话 JSON 持久化
+│   ├── models/travel.ts           # 共享数据结构
+│   └── tools/                     # Agent 工具集
+│       ├── fileScanner.ts         #   扫描收件箱 / MD5 去重
+│       ├── pyBridge.ts            #   Python 桥接（child_process）
+│       ├── timelineSolver.ts      #   时间线校准 + 虚拟行程
+│       ├── complianceAuditor.ts   #   15 条合规审计
+│       ├── aiVisionScanner.ts     #   AI Vision 截图识别
+│       └── docGenerator.ts        #   填报指南 + 声明 PDF 生成
+├── frontend/                      # React Web UI（Vite + Tailwind）
+├── engines/invoice-processor/     # Python 执行引擎（OCR / PDF / Excel）
+├── docs/                          # 项目文档
+│   ├── basic/                     #   基线文档（PRD / 技术栈 / 架构）
+│   ├── prd.md                     #   产品需求文档
+│   └── architecture.md            #   系统架构（含可视化图表）
+├── vitest.config.ts
+├── tsconfig.json
+└── .env.example
 ```
 
 ---
 
-## 🏗️ 系统架构
+## 快速启动
 
-详见 [`docs/architecture.md`](docs/architecture.md)，包含：
-- **分层架构总览图** — 用户层 / 应用层 / 智能层 / 数据层 / 引擎层 / 外部服务
-- **六步闭环工作流** — 从扫描收件箱到产物生成的完整数据流
-- **跨进程桥接设计** — TS Agent ↔ Python 引擎的通信机制
-- **前端架构** — React + Vite + SSE 实时推送
-- **LLM 模型分工** — DeepSeek (推理) + GLM (Vision)
+### 1. 安装依赖
 
----
-
-## 🚀 快速启动
-
-### 1. 安装 TS 开发依赖与本地链接
-首先确保你本地已经构建了 `pi-mono` 项目（须在 `../pi-mono`）：
-```bash
-# 在 pi-mono 目录下：
-npm install
-npm run build
-```
-
-然后，在当前项目下进行依赖安装：
 ```bash
 npm install
 ```
 
-### 2. 配置环境变量
-复制 `.env.example` 为 `.env`，填入实际配置：
+### 2. 初始化 Python 引擎
+
+```bash
+cd engines/invoice-processor
+uv sync
+cd ../..
+```
+
+### 3. 配置环境变量
+
 ```bash
 cp .env.example .env
 ```
 
-### 3. 一键运行开发模式
+必填项：
+- `DEEPSEEK_API_KEY` — Agent 推理模型
+- `ZHIPU_API_KEY` — AI Vision 截图识别
+- `USER_NAME` — 报销人姓名
+
+### 4. 运行
+
 ```bash
+# CLI 交互模式
 npm run dev
+
+# Web UI 模式（浏览器访问 http://localhost:3000）
+npm run server
 ```
-进入 CLI 交互界面，即可通过键盘输入和口述文字，开启你的“差旅发票智能管家”之旅！
+
+---
+
+## 开发命令
+
+| 命令 | 说明 |
+|------|------|
+| `npm run dev` | CLI 交互开发模式 |
+| `npm run server` | HTTP API + Web UI 服务器 |
+| `npm run build` | 编译 TypeScript |
+| `npm run check` | 类型检查（`tsc --noEmit`） |
+| `npm run test` | 运行全部测试 |
+| `npm run test:watch` | 监听模式运行测试 |
+
+---
+
+## 技术栈
+
+**后端**：Node.js >= 20 / TypeScript 5.7 / pi-agent-core / Vitest
+**前端**：React 18 / Vite 6 / Tailwind CSS 4 / react-markdown
+**Python**：>= 3.10 / PyMuPDF / reportlab / openpyxl / Pillow
+**LLM**：DeepSeek V4 Flash（主推理）+ ZhipuAI GLM-4V Flash（AI Vision）
+
+---
+
+## 系统架构
+
+详见 [`docs/architecture.md`](docs/architecture.md)，包含分层架构图、六步闭环工作流、跨进程桥接设计和 LLM 模型分工。

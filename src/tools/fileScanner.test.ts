@@ -76,7 +76,7 @@ describe('FileScanner', () => {
 
     it('scanDirectory 遍历文件并返回 ScannedFile[]', () => {
       mockFs.existsSync.mockReturnValue(true);
-      mockFs.readdirSync.mockReturnValue(['test.pdf']);
+      mockFs.readdirSync.mockReturnValue(['test.pdf'] as any);
       mockFs.statSync.mockReturnValue({ isDirectory: () => false, size: 1024 } as any);
       mockFs.readFileSync.mockReturnValue(Buffer.from('test'));
 
@@ -89,7 +89,7 @@ describe('FileScanner', () => {
 
     it('auditGlobalFiles 检测开票日期早于派遣开始日期', () => {
       mockFs.existsSync.mockReturnValue(true);
-      mockFs.readdirSync.mockReturnValue(['260310_50.00_某公司.pdf']);
+      mockFs.readdirSync.mockReturnValue(['260310_50.00_某公司.pdf'] as any);
       mockFs.statSync.mockReturnValue({ isDirectory: () => false, size: 512 } as any);
       mockFs.readFileSync.mockReturnValue(Buffer.from('content'));
 
@@ -104,8 +104,8 @@ describe('FileScanner', () => {
     it('auditGlobalFiles 去重后只保留唯一文件', () => {
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readdirSync
-        .mockReturnValueOnce(['260320_50.00_公司A.pdf'])
-        .mockReturnValueOnce(['260320_50.00_公司A.pdf']);
+        .mockReturnValueOnce(['260320_50.00_公司A.pdf'] as any)
+        .mockReturnValueOnce(['260320_50.00_公司A.pdf'] as any);
       mockFs.statSync.mockReturnValue({ isDirectory: () => false, size: 512 } as any);
       mockFs.readFileSync.mockReturnValue(Buffer.from('same-content'));
 
